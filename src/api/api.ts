@@ -180,13 +180,14 @@ export function createApiClient(options: ApiClientOptions) {
     // Loopt er al een refresh, wacht daar dan eerst op.
     if (refreshPromise) await refreshPromise.catch(() => undefined)
 
-    let { accessToken, refreshToken } = await storage.get()
+    const stored = await storage.get()
+    let accessToken = stored.accessToken
 
     // Geen access token in het geheugen (bijv. na herladen), wel een refresh token:
     // eerst vernieuwen in plaats van een request te doen die zeker 401 geeft.
-    if (!accessToken && refreshToken) {
+    if (!accessToken && stored.refreshToken) {
       await refreshSession()
-      ;({ accessToken } = await storage.get())
+      accessToken = (await storage.get()).accessToken
     }
 
     const response = await send(path, opts, accessToken)
