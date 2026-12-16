@@ -1,28 +1,43 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    proxy: {
-      // In dev praat de browser alleen met de Vite-server (zelfde origin, dus geen
-      // CORS nodig). Vite stuurt /wp-json door naar de WordPress-backend.
-      //
-      // Let op: de plugin accepteert Bearer-tokens alleen via HTTPS (of als de
-      // WordPress-omgeving 'local' is), zie hw_api_transport_is_secure(). Geven
-      // /me of /dashboard 403 hw_api_https_required, of stuurt de server http
-      // door naar https, zet het doel dan op https://dev.horecawaarheid.nl.
-      '/wp-json': {
-        target: 'http://dev.horecawaarheid.nl',
-        changeOrigin: true,
+export default defineConfig(({ mode }) => {
+  // Zonder VITE_-prefix: deze waarden zijn alleen voor de dev-server en komen
+  // niet in de app-bundle terecht.
+  const env = loadEnv(mode, process.cwd(), '')
+  const target = env.DEV_PROXY_TARGET || 'http://dev.horecawaarheid.nl'
+  // Optioneel: pad van een WordPress in een submap zonder nette permalinks,
+  // bijv. "/php projecten/dev". Dan wordt /wp-json/... -> <pad>/index.php?rest_route=/...
+  const wpPath = (env.DEV_PROXY_WP_PATH || '').replace(/\/+$/, '')
+
+  return {
+    plugins: [react()],
+    server: {
+      proxy: {
+        // In dev praat de browser alleen met de Vite-server (zelfde origin, dus geen
+        // CORS nodig). Vite stuurt /wp-json door naar WordPress.
+        //
+        // Let op: de plugin accepteert Bearer-tokens alleen via HTTPS of als de
+        // WordPress-omgeving 'local' is (hw_api_transport_is_secure()). Zie README.
+        '/wp-json': {
+          target,
+          changeOrigin: true,
+          rewrite: wpPath
+            ? (path) => {
+                const [route, query] = path.replace(/^\/wp-json/, '').split('?')
+                const base = `${encodeURI(wpPath)}/index.php?rest_route=${encodeURIComponent(route)}`
+                return query ? `${base}&${query}` : base
+              }
+            : undefined,
+        },
       },
     },
-  },
-  test: {
-    environment: 'jsdom',
-    include: ['src/**/*.test.{ts,tsx}'],
-    restoreMocks: true,
-  },
+    test: {
+      environment: 'jsdom',
+      include: ['src/**/*.test.{ts,tsx}'],
+      restoreMocks: true,
+    },
+  }
 })
