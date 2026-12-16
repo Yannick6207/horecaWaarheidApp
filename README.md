@@ -9,14 +9,33 @@ De backend is de WordPress-plugin `horecawaarheid-mvp` (REST namespace `horecawa
 
 Vereist Node 20+ (getest met Node 21.6; daarom Vite 6 en Vitest 3).
 
+1. Start in het XAMPP Control Panel **Apache** en **MySQL**.
+2. Dan:
+
 ```bash
 npm install
-cp .env.example .env    # VITE_API_BASE=/wp-json/horecawaarheid/v1
+cp .env.example .env
 npm run dev             # http://localhost:5173
 ```
 
-In dev stuurt de Vite-proxy (`vite.config.ts`) alles onder `/wp-json` door naar
-`http://dev.horecawaarheid.nl`, zodat de browser geen CORS nodig heeft.
+### Welke backend gebruikt de dev-server?
+
+De Vite-proxy (`vite.config.ts`) stuurt alles onder `/wp-json` door. Het doel staat in `.env`:
+
+- **Standaard: lokale WordPress** (`htdocs/php projecten/dev`, kopie van dev met de plugin).
+  `DEV_PROXY_TARGET=http://localhost` en `DEV_PROXY_WP_PATH=/php projecten/dev`.
+  De proxy zet `/wp-json/...` om naar `/php projecten/dev/index.php?rest_route=/...`.
+- **Online dev-server:** `DEV_PROXY_TARGET=https://dev.horecawaarheid.nl` en `DEV_PROXY_WP_PATH` leeg.
+  Werkt pas volledig als HTTPS op dev in orde is.
+
+Waarom lokaal: de plugin accepteert Bearer-tokens alleen via HTTPS, of als de
+WordPress-omgeving `local` is (`hw_api_transport_is_secure()`). De lokale WordPress
+draait als `local` via `C:\Users\yanni\xampp\apache\conf\extra\horecawaarheid-dev-local.conf`
+(`SetEnv WP_ENVIRONMENT_TYPE local`, alleen voor die map, ingeladen onderaan `httpd.conf`).
+Dat staat bewust niet in `wp-config.php` of `.htaccess`, zodat het nooit mee naar een server gaat.
+
+Let op: de lokale WordPress gebruikt dezelfde SMTP-instellingen als dev, dus 2FA-codes
+worden echt gemaild. Tokens van de lokale WordPress werken alleen lokaal.
 
 ## Scripts
 
@@ -56,8 +75,6 @@ src/
 
 ## Bekend aandachtspunt (backend)
 
-De plugin accepteert Bearer-tokens alleen via HTTPS (`hw_api_transport_is_secure()`).
-Via de http-proxy werken `/auth/login` en `/auth/refresh` wel, maar `/me` en `/dashboard`
-geven `403 hw_api_https_required`. HTTPS op dev.horecawaarheid.nl gaf bij het bouwen een
-TLS-fout ("tlsv1 alert internal error"). Zodra HTTPS op dev werkt, zet het proxy-doel op
-`https://dev.horecawaarheid.nl`.
+HTTPS op dev.horecawaarheid.nl gaf bij het bouwen een TLS-fout ("tlsv1 alert internal error").
+Via http geeft de online dev-server `403 hw_api_https_required` op `/me` en `/dashboard`.
+Daarom gebruikt de dev-server standaard de lokale WordPress (zie hierboven).

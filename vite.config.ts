@@ -6,7 +6,7 @@ import react from '@vitejs/plugin-react'
 export default defineConfig(({ mode }) => {
   // Zonder VITE_-prefix: deze waarden zijn alleen voor de dev-server en komen
   // niet in de app-bundle terecht.
-  const env = loadEnv(mode, process.cwd(), '')
+  const env = loadEnv(mode, '.', '')
   const target = env.DEV_PROXY_TARGET || 'http://dev.horecawaarheid.nl'
   // Optioneel: pad van een WordPress in een submap zonder nette permalinks,
   // bijv. "/php projecten/dev". Dan wordt /wp-json/... -> <pad>/index.php?rest_route=/...
