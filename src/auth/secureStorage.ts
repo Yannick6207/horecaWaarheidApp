@@ -8,6 +8,7 @@
  * Regel: dit is het ENIGE bestand dat een storage-API aanraakt voor tokens.
  * De rest van de app gebruikt alleen getSecureStorage().
  */
+import { invoke as tauriInvoke } from '@tauri-apps/api/core'
 import { getPlatform } from '../platform'
 
 export interface SecureStorage {
@@ -154,7 +155,7 @@ type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>
  * @param invoke alleen te vervangen in tests.
  */
 export function createTauriAdapter(
-  invoke: Invoke = async (command, args) => (await import('@tauri-apps/api/core')).invoke(command, args),
+  invoke: Invoke = tauriInvoke,
 ): SecureStorage {
   return {
     async getRefreshToken() {

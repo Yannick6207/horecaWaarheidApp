@@ -19,7 +19,12 @@
     "run:android": "cap run android",
     "build:ios": "npm run build && cap sync ios",
     "open:ios": "cap open ios",
-    "assets": "capacitor-assets generate --android --ios --iconBackgroundColor #ffffff --iconBackgroundColorDark #ffffff --splashBackgroundColor #ffffff --splashBackgroundColorDark #ffffff"
+    "assets": "capacitor-assets generate --android --ios --iconBackgroundColor #ffffff --iconBackgroundColorDark #ffffff --splashBackgroundColor #ffffff --splashBackgroundColorDark #ffffff",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "tauri:build:devapi": "tauri build --config src-tauri/tauri.devapi.conf.json",
+    "tauri:build:debug": "tauri build --debug"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
@@ -36,6 +41,7 @@
     "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^9.2.0",
     "@eslint/js": "^9.25.0",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.4.1",
