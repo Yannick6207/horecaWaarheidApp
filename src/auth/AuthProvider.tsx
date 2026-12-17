@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../api/client'
+import { isApiError, isSessionRejected } from '../api/http'
 import type { ApiUser, MeResponse } from '../api/types'
 import * as session from './session'
 import {
@@ -16,6 +17,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Alleen of er een 2FA-stap loopt en tot wanneer. Het challenge token zelf staat
   // in het geheugen van session.ts. Na een herlaadbeurt is dit null -> /login.
   const [challenge, setChallenge] = useState<TwoFactorChallenge | null>(null)
+  const [startupError, setStartupError] = useState<string | null>(null)
   const bootstrapped = useRef(false)
 
   const markLoggedOut = useCallback(() => {
@@ -30,26 +32,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => session.onSessionEnded(markLoggedOut), [markLoggedOut])
 
   // Opstarten: met het opgeslagen refresh token een nieuw access token ophalen, dan /me.
+  const restore = useCallback(async () => {
+    setStatus('loading')
+    setStartupError(null)
+    try {
+      if (!(await session.restoreSession())) {
+        setStatus('unauthenticated')
+        return
+      }
+      const me = await api.me()
+      setUserState(me)
+      setStatus('authenticated')
+    } catch (error) {
+      setUserState(null)
+      if (isSessionRejected(error)) {
+        // Sessie afgewezen: tokens zijn al gewist -> loginscherm.
+        setStatus('unauthenticated')
+        return
+      }
+      // Geen verbinding, 429 of serverfout. Het refresh token blijft staan.
+      setStartupError(
+        isApiError(error) ? error.message : 'De server is niet bereikbaar. Probeer het later opnieuw.',
+      )
+      setStatus('unreachable')
+    }
+  }, [])
+
   useEffect(() => {
     if (bootstrapped.current) return
     bootstrapped.current = true
+    void restore()
+  }, [restore])
 
-    void (async () => {
-      try {
-        if (!(await session.restoreSession())) {
-          setStatus('unauthenticated')
-          return
-        }
-        const me = await api.me()
-        setUserState(me)
-        setStatus('authenticated')
-      } catch {
-        // Geen verbinding of serverfout. Het refresh token blijft staan.
-        setUserState(null)
-        setStatus('unauthenticated')
-      }
-    })()
-  }, [])
+  const retryRestore = useCallback(() => void restore(), [restore])
 
   const login = useCallback(
     async (email: string, password: string): Promise<LoginResult> => {
@@ -93,8 +108,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const setUser = useCallback((next: MeResponse) => setUserState(next), [])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, challenge, login, verifyTwoFactor, cancelTwoFactor, logout, setUser }),
-    [status, user, challenge, login, verifyTwoFactor, cancelTwoFactor, logout, setUser],
+    () => ({
+      status,
+      user,
+      challenge,
+      login,
+      verifyTwoFactor,
+      cancelTwoFactor,
+      logout,
+      startupError,
+      retryRestore,
+      setUser,
+    }),
+    [status, user, challenge, login, verifyTwoFactor, cancelTwoFactor, logout, startupError, retryRestore, setUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

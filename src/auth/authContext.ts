@@ -1,8 +1,12 @@
 import { createContext, useContext } from 'react'
 import type { ApiUser, MeResponse } from '../api/types'
 
-/** loading = bij het opstarten wordt de sessie nog hersteld. */
-export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated'
+/**
+ * loading     = bij het opstarten wordt de sessie nog hersteld.
+ * unreachable = er is een sessie, maar de server was bij het opstarten niet
+ *               bereikbaar (geen netwerk, 429, 5xx). Het refresh token blijft staan.
+ */
+export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'unreachable'
 
 /**
  * Lopende 2FA-stap, zonder het challenge token: dat staat alleen in het
@@ -26,6 +30,10 @@ export interface AuthContextValue {
   /** Wist de 2FA-stap, bijvoorbeeld bij "terug naar inloggen". */
   cancelTwoFactor(): void
   logout(): Promise<void>
+  /** Bij status 'unreachable': de foutmelding om te tonen. */
+  startupError: string | null
+  /** Bij status 'unreachable': opnieuw proberen de sessie te herstellen. */
+  retryRestore(): void
   /** Werkt de gebruiker bij met verse /me-data. */
   setUser(user: MeResponse): void
 }

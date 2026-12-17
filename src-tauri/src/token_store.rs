@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 use keyring_core::{Entry, Error};
 
 /// Service- en accountnaam van het item in de keychain.
-const SERVICE: &str = "nl.horecawaarheid.app";
+const SERVICE: &str = "nl.horecawaarheid.desktop";
 const ACCOUNT: &str = "refresh_token";
 
 /// Ruim boven de lengte van een echt token; weert rommel.
@@ -34,7 +34,17 @@ fn entry() -> Result<Entry, String> {
 
 fn entry_for(account: &str) -> Result<Entry, String> {
     STORE_READY.clone()?;
-    Entry::new(SERVICE, account).map_err(|_| "Veilige opslag is niet beschikbaar.".to_string())
+    // Windows: persistentie "Local", zodat het token niet meegaat met een
+    // zwervend (roaming) domeinprofiel. Standaard zou dat "Enterprise" zijn.
+    #[cfg(target_os = "windows")]
+    let entry = Entry::new_with_modifiers(
+        SERVICE,
+        account,
+        &std::collections::HashMap::from([("persistence", "Local")]),
+    );
+    #[cfg(not(target_os = "windows"))]
+    let entry = Entry::new(SERVICE, account);
+    entry.map_err(|_| "Veilige opslag is niet beschikbaar.".to_string())
 }
 
 #[tauri::command]
@@ -76,6 +86,8 @@ mod tests {
         assert!(matches!(entry.get_password(), Err(Error::NoEntry)));
         entry.set_password("hwr_test").expect("set");
         assert_eq!(entry.get_password().expect("get"), "hwr_test");
+        #[cfg(target_os = "windows")]
+        assert_eq!(entry.get_attributes().expect("attrs")["persistence"], "Local");
         entry.delete_credential().expect("delete");
         assert!(matches!(entry.get_password(), Err(Error::NoEntry)));
     }

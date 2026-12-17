@@ -1,0 +1,96 @@
+# Testchecklist: browser, Android en Windows
+
+Doel: controleren dat inloggen, de tokens en de beveiliging op elk platform werken.
+Wat al automatisch getest is, staat onderaan. Vink per platform af.
+
+## Voorbereiding
+
+| Platform | Starten | Welke API | Inspecteren |
+|---|---|---|---|
+| Browser | `npm run dev`, open http://localhost:5173 | Proxydoel uit `.env` | DevTools (F12) |
+| Android-emulator | `npm run build:android` (prod) of `npm run build:android:devapi`, daarna `npm run run:android` | Productie of dev | Chrome: `chrome://inspect` |
+| Windows-app | Installeer `src-tauri\target\release\bundle\nsis\Horecawaarheid_0.1.0_x64-setup.exe` | Productie | Zie hieronder |
+
+- **De dev-API werkt in de apps pas als dev.horecawaarheid.nl een geldig HTTPS-certificaat heeft.**
+  Test de apps tot die tijd tegen productie.
+- De Windows-installer heeft geen DevTools. Gebruik daarvoor `npm run tauri:build:debug` en start
+  `src-tauri\target\debug\horecawaarheid.exe` (rechtsklik → Inspect).
+- Gebruik twee testaccounts: één met en één zonder 2FA
+  (2FA zet je aan op de website onder `/beveiliging`).
+
+**Waar staat het refresh token?**
+
+| Platform | Plek | Zo bekijk je het |
+|---|---|---|
+| Browser (dev) | `sessionStorage["hw_dev_refresh"]` | DevTools → Application → Session storage |
+| Browser (productie) | Alleen in het geheugen | — |
+| Android | Versleuteld in `cap_sec.xml`, sleutel in de Keystore | `adb shell run-as nl.horecawaarheid.app cat shared_prefs/cap_sec.xml` (alleen debug-build) |
+| Windows | Credential Manager, item `refresh_token.nl.horecawaarheid.desktop` | Configuratiescherm → Referentiebeheer → Windows-referenties, of `cmdkey /list:refresh_token*` |
+
+## Checklist
+
+| # | Test | Browser | Android | Windows |
+|---|---|:-:|:-:|:-:|
+| 1 | Inloggen **zonder** 2FA → dashboard | ☐ | ☐ | ☐ |
+| 2 | Inloggen **met** 2FA: code uit de mail → dashboard. Een verkeerde code geeft een melding. | ☐ | ☐ | ☐ |
+| 3 | Het dashboard laadt data (naam, e-mail, abonnement) van de gekozen API | ☐ | ☐ | ☐ |
+| 4 | Laat de app 15+ minuten openstaan en klik dan iets aan. Je blijft ingelogd; in Network zie je een `/auth/refresh` | ☐ | ☐ | ☐ |
+| 5 | Sluit de app helemaal (Android: wegvegen uit recente apps; Windows: venster sluiten) en open opnieuw: je bent nog ingelogd | n.v.t.¹ | ☐ | ☐ |
+| 6 | Android: zet de app 15+ minuten op de achtergrond en open hem weer. Het token wordt ververst, geen uitlog | n.v.t. | ☐ | n.v.t. |
+| 7 | Uitloggen → loginscherm. Het token is weg van de plek uit de tabel hierboven, ook na herstarten | ☐ | ☐ | ☐ |
+| 8 | Ongeldig of ingetrokken refresh token, herstart → nette terugkeer naar het loginscherm (zie *Test 8* hieronder) | ☐ | ☐ | ☐ |
+| 9 | Geen netwerk (vliegtuigmodus of wifi uit): inloggen geeft "Geen verbinding met de server…", geen crash | ☐ | ☐ | ☐ |
+| 10 | Geen netwerk **bij het opstarten** terwijl je ingelogd bent: scherm "Geen verbinding". "Opnieuw proberen" werkt zodra er weer netwerk is | ☐ | ☐ | ☐ |
+| 11 | Android: de terugknop op het dashboard of het loginscherm sluit de app; op het 2FA-scherm gaat hij terug | n.v.t. | ☐ | n.v.t. |
+| 12 | De layout valt niet onder de statusbalk, de notch of de gebarenbalk (ook bij liggend scherm) | n.v.t. | ☐ | n.v.t. |
+| 13 | CORS: in Network slaagt de preflight (`OPTIONS`) met de header `Authorization` | n.v.t.² | ☐ | ☐ |
+| 14 | Geen tokens in localStorage, in de Console of in foutmeldingen | ☐ | ☐ | ☐ |
+| 15 | In de browser werkt alles nog zoals voorheen | ☐ | n.v.t. | n.v.t. |
+
+¹ In de browser bewaart dev-modus het token tot je het tabblad sluit; een productie-webbuild bewaart het alleen in het geheugen. Na sluiten moet je dus opnieuw inloggen. Dat is de bedoeling.
+² In de browser loopt alles via de Vite-proxy (dezelfde origin), dus daar is geen CORS.
+
+### Test 8: zo maak je een token ongeldig
+
+- **Browser (dev), hergebruik:**
+  1. Kopieer in DevTools de waarde van `sessionStorage["hw_dev_refresh"]`.
+  2. Herlaad de pagina; het token roteert.
+  3. Zet de oude waarde terug en herlaad opnieuw.
+
+  De server ziet hergebruik en trekt de sessie in (`hw_api_token_reused`).
+- **Windows (debug-build):** typ in de Console
+  `__TAURI_INTERNALS__.invoke('refresh_token_set', { token: 'hwr_ongeldig' })` en herstart de app.
+- **Android:** typ in `chrome://inspect` → Console
+  `Capacitor.Plugins.SecureStoragePlugin.set({ key: 'hw_refresh_token', value: 'hwr_ongeldig' })` en herstart de app.
+- **Alternatief:** de plugin staat maximaal 10 app-sessies per gebruiker toe. Bij een 11e login vervalt de oudste.
+
+## Al automatisch getest (17-12-2026)
+
+- **Vitest (74 tests):**
+  - single-flight refresh;
+  - rotatie (het nieuwe refresh token direct opgeslagen);
+  - 401 → refresh → één nieuwe poging → logout;
+  - een ongeldig of hergebruikt token geeft de loginpagina;
+  - een netwerkfout laat het token staan;
+  - offline opstarten geeft "Geen verbinding" en "Opnieuw proberen";
+  - adapters voor Capacitor en Tauri;
+  - API-URL per modus (in app-builds geen http en geen relatief pad);
+  - de Android-terugknop;
+  - alleen `secureStorage.ts` raakt een storage-API aan.
+- **Rust (`cargo test`):** schrijven, lezen en wissen in de echte Windows Credential Manager, met persistentie "Local". Ongeldige tokens worden geweigerd.
+- **CORS** op horecawaarheid.nl en dev.horecawaarheid.nl (http):
+  - de preflight voor `https://localhost`, `capacitor://localhost`, `http://tauri.localhost` en `tauri://localhost` geeft de juiste `Access-Control-Allow-Origin` en staat `Authorization` toe;
+  - `https://evil.example` en `http://localhost:5173` krijgen geen CORS-headers (de browser blokkeert);
+  - geen wildcard en geen `allow-credentials`.
+- **Draaiende Windows-app** (debug-build, via WebView2-remote-debugging):
+  - de origin is `http://tauri.localhost`;
+  - `fetch` naar productie met een Bearer-header werkt (HTTP 401 leesbaar, dus CORS in orde);
+  - de CSP blokkeert `https://example.com`;
+  - de keychain-commands werken en weigeren ongeldige tokens;
+  - een niet-toegestaan command (`window.close`) wordt geweigerd;
+  - localStorage en sessionStorage zijn leeg.
+- **Niet getest:**
+  - Android: er is nog geen Android SDK;
+  - iOS en macOS: er is geen Mac;
+  - echte logins: daar zijn inloggegevens voor nodig, die test je zelf;
+  - de dev-API via HTTPS: het certificaat ontbreekt nog.
