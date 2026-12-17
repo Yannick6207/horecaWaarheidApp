@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BASE, auth, body, callsTo, expired, fakeStorage, json, me, mockFetch, reused, tokenPair, url } from '../test/helpers'
 import { clearAccessToken, getAccessToken, setAccessToken } from './accessToken'
-import { login, logout, onSessionEnded, refreshAccessToken, restoreSession, verifyTwoFactor } from './session'
+import {
+  cancelTwoFactor,
+  login,
+  logout,
+  onSessionEnded,
+  refreshAccessToken,
+  restoreSession,
+  verifyTwoFactor,
+} from './session'
 
 vi.mock('./secureStorage', async () => {
   const { fakeStorage } = await import('../test/helpers')
@@ -13,6 +21,7 @@ let unsubscribe: () => void
 
 beforeEach(() => {
   clearAccessToken()
+  cancelTwoFactor()
   fakeStorage.reset('hwr_old')
   ended = vi.fn()
   unsubscribe = onSessionEnded(ended)
@@ -164,14 +173,16 @@ describe('login en 2FA', () => {
     fakeStorage.reset(null)
     const fetchMock = mockFetch()
     fetchMock
-      .mockResolvedValueOnce(json(200, { status: 'two_factor_required', challenge_token: 'c1', expires_in: 600, delivery: 'email' }))
+      .mockResolvedValueOnce(json(200, twoFactorRequired))
       .mockResolvedValueOnce(json(200, { ...tokenPair(3), user: me }))
 
-    await login('test@example.nl', 'geheim')
+    const outcome = await login('test@example.nl', 'geheim')
+    expect(outcome.status).toBe('two_factor_required')
     expect(getAccessToken()).toBeNull()
     expect(fakeStorage.value).toBeNull()
 
-    await verifyTwoFactor('c1', '123456')
+    await verifyTwoFactor('123456')
+    expect(body(fetchMock.mock.calls[1])).toMatchObject({ challenge_token: 'hwc_challenge1', code: '123456' })
     expect(getAccessToken()).toBe('hwa_new3')
     expect(fakeStorage.value).toBe('hwr_new3')
   })
@@ -197,6 +208,83 @@ describe('login en 2FA', () => {
     ].join(' ')
     expect(everything).not.toContain('hwa_')
     expect(everything).not.toContain('hwr_')
+  })
+})
+
+const twoFactorRequired = {
+  status: 'two_factor_required',
+  challenge_token: 'hwc_challenge1',
+  expires_in: 600,
+  delivery: 'email',
+}
+
+describe('2FA-uitdaging alleen in het geheugen', () => {
+  it('login geeft de UI geen challenge token, alleen verloopmoment en kanaal', async () => {
+    mockFetch().mockResolvedValueOnce(json(200, twoFactorRequired))
+
+    const outcome = await login('test@example.nl', 'geheim')
+
+    expect(outcome).toEqual({ status: 'two_factor_required', expiresAt: expect.any(Number), delivery: 'email' })
+    expect(JSON.stringify(outcome)).not.toContain('hwc_challenge1')
+  })
+
+  it('het challenge token komt niet in localStorage, sessionStorage of cookies', async () => {
+    mockFetch().mockResolvedValueOnce(json(200, twoFactorRequired))
+
+    await login('test@example.nl', 'geheim')
+
+    const everything = [...Object.values({ ...localStorage }), ...Object.values({ ...sessionStorage }), document.cookie].join(' ')
+    expect(everything).not.toContain('hwc_challenge1')
+    expect(sessionStorage.length).toBe(0)
+    expect(localStorage.length).toBe(0)
+  })
+
+  it('zonder lopende 2FA-stap (bijv. na herladen): restartLogin, geen request', async () => {
+    const fetchMock = mockFetch()
+
+    await expect(verifyTwoFactor('123456')).rejects.toMatchObject({ code: 'hw_2fa_expired', restartLogin: true })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('verlopen 2FA-stap: restartLogin, geen request', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetchMock = mockFetch()
+      fetchMock.mockResolvedValueOnce(json(200, twoFactorRequired))
+      await login('test@example.nl', 'geheim')
+
+      vi.advanceTimersByTime(601_000)
+
+      await expect(verifyTwoFactor('123456')).rejects.toMatchObject({ restartLogin: true })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('cancelTwoFactor wist de stap', async () => {
+    const fetchMock = mockFetch()
+    fetchMock.mockResolvedValueOnce(json(200, twoFactorRequired))
+    await login('test@example.nl', 'geheim')
+
+    cancelTwoFactor()
+
+    await expect(verifyTwoFactor('123456')).rejects.toMatchObject({ restartLogin: true })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('foute code: de stap blijft staan; geblokkeerd (restart_login): de stap is weg', async () => {
+    const fetchMock = mockFetch()
+    fetchMock
+      .mockResolvedValueOnce(json(200, twoFactorRequired))
+      .mockResolvedValueOnce(json(401, { code: 'hw_2fa_invalid', message: 'Fout.', data: { status: 401, restart_login: false } }))
+      .mockResolvedValueOnce(json(401, { code: 'hw_2fa_locked', message: 'Geblokkeerd.', data: { status: 401, restart_login: true } }))
+    await login('test@example.nl', 'geheim')
+
+    await expect(verifyTwoFactor('111111')).rejects.toMatchObject({ code: 'hw_2fa_invalid' })
+    await expect(verifyTwoFactor('222222')).rejects.toMatchObject({ code: 'hw_2fa_locked' })
+    await expect(verifyTwoFactor('333333')).rejects.toMatchObject({ code: 'hw_2fa_expired' })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 })
 

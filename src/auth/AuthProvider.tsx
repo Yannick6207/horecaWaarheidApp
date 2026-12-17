@@ -10,49 +10,16 @@ import {
   type TwoFactorChallenge,
 } from './authContext'
 
-/**
- * De 2FA-uitdaging staat in sessionStorage, zodat een herlaad van /2fa niet
- * terug naar login hoeft. Het challenge token is 10 minuten geldig en zonder de
- * code uit de e-mail niets waard.
- */
-const CHALLENGE_KEY = 'hw.2fa_challenge'
-
-function loadChallenge(): TwoFactorChallenge | null {
-  try {
-    const raw = sessionStorage.getItem(CHALLENGE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as TwoFactorChallenge
-    if (!parsed.challengeToken || parsed.expiresAt <= Date.now()) {
-      sessionStorage.removeItem(CHALLENGE_KEY)
-      return null
-    }
-    return parsed
-  } catch {
-    return null
-  }
-}
-
-function saveChallenge(challenge: TwoFactorChallenge | null): void {
-  try {
-    if (challenge) sessionStorage.setItem(CHALLENGE_KEY, JSON.stringify(challenge))
-    else sessionStorage.removeItem(CHALLENGE_KEY)
-  } catch {
-    // sessionStorage niet beschikbaar: alleen in het geheugen.
-  }
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading')
   const [user, setUserState] = useState<ApiUser | MeResponse | null>(null)
-  const [challenge, setChallengeState] = useState<TwoFactorChallenge | null>(loadChallenge)
+  // Alleen of er een 2FA-stap loopt en tot wanneer. Het challenge token zelf staat
+  // in het geheugen van session.ts. Na een herlaadbeurt is dit null -> /login.
+  const [challenge, setChallenge] = useState<TwoFactorChallenge | null>(null)
   const bootstrapped = useRef(false)
 
-  const setChallenge = useCallback((next: TwoFactorChallenge | null) => {
-    saveChallenge(next)
-    setChallengeState(next)
-  }, [])
-
   const markLoggedOut = useCallback(() => {
+    setChallenge(null)
     setUserState(null)
     setStatus('unauthenticated')
   }, [])
@@ -89,11 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const result = await session.login(email, password)
 
       if (result.status === 'two_factor_required') {
-        setChallenge({
-          challengeToken: result.challenge_token,
-          expiresAt: Date.now() + result.expires_in * 1000,
-          delivery: result.delivery,
-        })
+        setChallenge({ expiresAt: result.expiresAt, delivery: result.delivery })
         return 'two_factor_required'
       }
 
@@ -102,29 +65,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStatus('authenticated')
       return 'authenticated'
     },
-    [setChallenge],
+    [],
   )
 
   const verifyTwoFactor = useCallback(
     async (code: string): Promise<void> => {
-      if (!challenge) throw new Error('Geen lopende 2FA-stap')
-      // Bij een fout (ook verlopen/geblokkeerd) blijft de challenge staan; het
-      // 2FA-scherm toont de melding en wist hem via cancelTwoFactor().
-      const result = await session.verifyTwoFactor(challenge.challengeToken, code)
+      // Bij een fout (ook verlopen/geblokkeerd) blijft `challenge` staan, zodat het
+      // 2FA-scherm de melding kan tonen; "opnieuw inloggen" roept cancelTwoFactor().
+      const result = await session.verifyTwoFactor(code)
       setChallenge(null)
       setUserState(result.user)
       setStatus('authenticated')
     },
-    [challenge, setChallenge],
+    [],
   )
 
-  const cancelTwoFactor = useCallback(() => setChallenge(null), [setChallenge])
+  const cancelTwoFactor = useCallback(() => {
+    session.cancelTwoFactor()
+    setChallenge(null)
+  }, [])
 
   const logout = useCallback(async () => {
     await session.logout() // wist de tokens altijd, ook als de request faalt
-    setChallenge(null)
     markLoggedOut()
-  }, [markLoggedOut, setChallenge])
+  }, [markLoggedOut])
 
   const setUser = useCallback((next: MeResponse) => setUserState(next), [])
 

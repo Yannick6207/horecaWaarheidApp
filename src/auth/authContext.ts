@@ -4,8 +4,11 @@ import type { ApiUser, MeResponse } from '../api/types'
 /** loading = bij het opstarten wordt de sessie nog hersteld. */
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated'
 
+/**
+ * Lopende 2FA-stap, zonder het challenge token: dat staat alleen in het
+ * geheugen van session.ts. Na een herlaadbeurt is de stap weg (-> /login).
+ */
 export interface TwoFactorChallenge {
-  challengeToken: string
   /** Unix-tijd in ms waarop de uitdaging verloopt. */
   expiresAt: number
   delivery: 'email'

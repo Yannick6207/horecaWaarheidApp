@@ -78,6 +78,7 @@ async function startSession(pair: TokenPair): Promise<void> {
 /** Wist alle tokens lokaal en meldt het aan de UI. Gooit nooit. */
 async function endSession(): Promise<void> {
   generation++
+  pendingChallenge = null
   clearAccessToken()
   try {
     await getSecureStorage().clearRefreshToken()
@@ -163,26 +164,69 @@ export async function restoreSession(): Promise<boolean> {
 // Login, 2FA, logout
 // ---------------------------------------------------------------------------
 
-/** POST /auth/login. Bij status "authenticated" worden de tokens opgeslagen. */
-export async function login(email: string, password: string): Promise<LoginResponse> {
+/**
+ * Lopende 2FA-stap: ALLEEN in het geheugen. Na een herlaadbeurt is hij weg en
+ * begint de gebruiker opnieuw bij het loginscherm. Het challenge token gaat
+ * nooit naar React-state of context.
+ */
+let pendingChallenge: { token: string; expiresAt: number } | null = null
+
+export function cancelTwoFactor(): void {
+  pendingChallenge = null
+}
+
+/** Wat de UI over de lopende 2FA-stap mag weten (zonder het challenge token). */
+export type LoginOutcome =
+  | { status: 'authenticated'; user: AuthenticatedResponse['user'] }
+  | { status: 'two_factor_required'; expiresAt: number; delivery: 'email' }
+
+/**
+ * POST /auth/login. Bij "authenticated" worden de tokens opgeslagen; bij
+ * "two_factor_required" wordt het challenge token in het geheugen bewaard.
+ */
+export async function login(email: string, password: string): Promise<LoginOutcome> {
+  pendingChallenge = null
   const response = await send(
     '/auth/login',
     { method: 'POST', body: { email, password, device_name: DEVICE_NAME } },
     null,
   )
   const result = await parse<LoginResponse>(response)
-  if (result.status === 'authenticated') await startSession(result)
-  return result
+
+  if (result.status === 'two_factor_required') {
+    const expiresAt = Date.now() + result.expires_in * 1000
+    pendingChallenge = { token: result.challenge_token, expiresAt }
+    return { status: 'two_factor_required', expiresAt, delivery: result.delivery }
+  }
+
+  await startSession(result)
+  return { status: 'authenticated', user: result.user }
 }
 
-/** POST /auth/two-factor. Bij succes worden de tokens opgeslagen. */
-export async function verifyTwoFactor(challengeToken: string, code: string): Promise<AuthenticatedResponse> {
-  const response = await send(
-    '/auth/two-factor',
-    { method: 'POST', body: { challenge_token: challengeToken, code, device_name: DEVICE_NAME } },
-    null,
-  )
-  const result = await parse<TwoFactorResponse>(response)
+/** POST /auth/two-factor met de code uit de e-mail. Bij succes worden de tokens opgeslagen. */
+export async function verifyTwoFactor(code: string): Promise<AuthenticatedResponse> {
+  if (!pendingChallenge || pendingChallenge.expiresAt <= Date.now()) {
+    pendingChallenge = null
+    throw new ApiError(401, 'hw_2fa_expired', 'De verificatiestap is verlopen. Log opnieuw in.', {
+      restartLogin: true,
+    })
+  }
+
+  let result: TwoFactorResponse
+  try {
+    const response = await send(
+      '/auth/two-factor',
+      { method: 'POST', body: { challenge_token: pendingChallenge.token, code, device_name: DEVICE_NAME } },
+      null,
+    )
+    result = await parse<TwoFactorResponse>(response)
+  } catch (error) {
+    // Verlopen of geblokkeerd: dit challenge token is niets meer waard.
+    if (error instanceof ApiError && error.restartLogin) pendingChallenge = null
+    throw error
+  }
+
+  pendingChallenge = null
   await startSession(result)
   return result
 }
