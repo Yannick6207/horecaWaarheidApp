@@ -23,10 +23,14 @@ dist-ssr
 *.sln
 *.sw?
 
-# Omgevingsvariabelen (alleen .env.example wordt gecommit)
+# Omgevingsvariabelen: .env (proxy) en *.local blijven lokaal.
+# De modusbestanden bevatten alleen publieke API-URL's en worden wel gecommit.
 .env
 .env.*
 !.env.example
+!.env.development
+!.env.devapi
+!.env.production
 
 # Testen
 coverage

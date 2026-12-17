@@ -42,7 +42,8 @@ worden echt gemaild. Tokens van de lokale WordPress werken alleen lokaal.
 | Script              | Wat                                   |
 | ------------------- | ------------------------------------- |
 | `npm run dev`       | Ontwikkelserver met proxy             |
-| `npm run build`     | Typecheck + productiebuild in `dist/` |
+| `npm run build`     | Typecheck + productiebuild in `dist/` (API: horecawaarheid.nl) |
+| `npm run build:devapi` | Idem, maar tegen dev.horecawaarheid.nl (voor app-builds) |
 | `npm test`          | Vitest (eenmalig)                     |
 | `npm run test:watch`| Vitest in watch-modus                 |
 | `npm run lint`      | ESLint                                |
@@ -51,6 +52,8 @@ worden echt gemaild. Tokens van de lokale WordPress werken alleen lokaal.
 
 ```
 src/
+  config.ts          API-basis-URL uit VITE_API_BASE_URL (+ controle: app-builds alleen https)
+  platform.ts        web / capacitor-ios / capacitor-android / tauri, en de apparaatnaam
   api/
     types.ts         request/response-vormen, overgenomen uit de plugin
     http.ts          één request + ApiError (weet niets van tokenopslag)
@@ -67,6 +70,13 @@ src/
   test/helpers.ts  nep-SecureStorage en fetch-helpers voor de tests
 ```
 
+## API-URL per modus
+
+`VITE_API_BASE_URL` staat in `.env.development` (relatief, via de proxy), `.env.devapi`
+(dev.horecawaarheid.nl) en `.env.production` (horecawaarheid.nl). App-builds weigeren
+een relatieve of http-URL. Je eigen `.env` bevat alleen nog het proxydoel; een oude
+regel `VITE_API_BASE=` daarin wordt niet meer gebruikt.
+
 ## Tokens
 
 - Access token `hwa_…` (15 min): alleen in het geheugen (`accessToken.ts`). Na herladen weg;
@@ -76,7 +86,8 @@ src/
 - Opslag van het refresh token alleen via `getSecureStorage()`:
   - browser, dev: `sessionStorage["hw_dev_refresh"]` (TIJDELIJK, weg als het tabblad sluit);
   - browser, productie: alleen in het geheugen;
-  - Capacitor / Tauri: stubs die `not implemented` gooien, nog te bouwen.
+  - iOS / Android: Keychain / Keystore via `capacitor-secure-storage-plugin` (alleen geladen in de app);
+  - Windows / macOS: OS-keychain via eigen Tauri-commands met de `keyring`-crate (Rust-kant: fase 3).
 - Nooit tokens in localStorage, cookies, de URL, React-state of logs.
 
 ## Bekend aandachtspunt (backend)

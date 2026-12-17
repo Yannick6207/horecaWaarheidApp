@@ -42,6 +42,7 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       include: ['src/**/*.test.{ts,tsx}'],
       restoreMocks: true,
+      env: { VITE_API_BASE_URL: '/wp-json/horecawaarheid/v1' },
     },
   }
 })

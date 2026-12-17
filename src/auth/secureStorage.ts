@@ -1,17 +1,14 @@
 /**
  * Opslag van het refresh token (hwr_..., 30 dagen, roteert bij elke refresh).
  *
- * TODO(TIJDELIJK): de webDevAdapter hieronder is alleen bedoeld voor ontwikkeling
- * in de browser. Hij is NIET veilig voor productie. In een productie-webbuild
- * houdt hij het refresh token alleen in het geheugen (dus geen sessie na herladen).
- * De echte opslag komt in capacitorAdapter (Keychain/Keystore) en tauriAdapter
- * (OS-keychain / stronghold).
+ * - Browser: webDevAdapter (dev: sessionStorage, productie: alleen geheugen).
+ * - iOS/Android: Keychain / Keystore via capacitor-secure-storage-plugin.
+ * - Windows/macOS (Tauri): OS-keychain via eigen Rust-commands (keyring-crate).
  *
  * Regel: dit is het ENIGE bestand dat een storage-API aanraakt voor tokens.
  * De rest van de app gebruikt alleen getSecureStorage().
  */
-import { Capacitor } from '@capacitor/core'
-import { isTauri } from '@tauri-apps/api/core'
+import { getPlatform } from '../platform'
 
 export interface SecureStorage {
   getRefreshToken(): Promise<string | null>
@@ -75,47 +72,101 @@ export function createWebDevAdapter(isDev: boolean = import.meta.env.DEV): Secur
 }
 
 // ---------------------------------------------------------------------------
-// b) Capacitor (iOS/Android): STUB
+// b) Capacitor (iOS/Android): capacitor-secure-storage-plugin
 // ---------------------------------------------------------------------------
 
+/** Sleutel waaronder het refresh token in de Keychain / Keystore staat. */
+export const NATIVE_REFRESH_KEY = 'hw_refresh_token'
+
+const NOT_FOUND = 'Item with given key does not exist'
+
+/** De plugin weigert met deze melding als de sleutel er niet is; dat is geen fout. */
+function isNotFound(error: unknown): boolean {
+  const message =
+    typeof error === 'string'
+      ? error
+      : typeof (error as { message?: unknown })?.message === 'string'
+        ? (error as { message: string }).message
+        : ''
+  return message.includes(NOT_FOUND)
+}
+
+type SecureStoragePluginApi = Pick<
+  (typeof import('capacitor-secure-storage-plugin'))['SecureStoragePlugin'],
+  'get' | 'set' | 'remove'
+>
+
 /**
- * TODO: bouwen met capacitor-secure-storage-plugin (iOS Keychain, Android Keystore).
- * Bewust geen terugval op de web-adapter: deze stub faalt luid.
+ * iOS: Keychain (niet naar iCloud gesynchroniseerd, leesbaar na de eerste ontgrendeling).
+ * Android: AES-sleutel in de AndroidKeyStore; de versleutelde waarde staat in
+ * SharedPreferences (cap_sec.xml, uitgesloten van Auto Backup, zie fase 2).
+ *
+ * De plugin wordt pas geladen als hij nodig is, dus nooit in de browser (zijn
+ * web-variant gebruikt localStorage).
+ *
+ * @param load alleen te vervangen in tests.
  */
-export const capacitorAdapter: SecureStorage = {
-  async getRefreshToken() {
-    notImplemented('capacitorAdapter')
-  },
-  async setRefreshToken() {
-    notImplemented('capacitorAdapter')
-  },
-  async clearRefreshToken() {
-    notImplemented('capacitorAdapter')
-  },
+export function createCapacitorAdapter(
+  load: () => Promise<SecureStoragePluginApi> = async () =>
+    (await import('capacitor-secure-storage-plugin')).SecureStoragePlugin,
+): SecureStorage {
+  return {
+    async getRefreshToken() {
+      try {
+        const { value } = await (await load()).get({ key: NATIVE_REFRESH_KEY })
+        return value || null
+      } catch (error) {
+        if (isNotFound(error)) return null
+        throw new Error('Veilige opslag kon niet gelezen worden.')
+      }
+    },
+    async setRefreshToken(token: string) {
+      try {
+        await (await load()).set({ key: NATIVE_REFRESH_KEY, value: token })
+      } catch {
+        throw new Error('Veilige opslag kon niet beschreven worden.')
+      }
+    },
+    async clearRefreshToken() {
+      try {
+        await (await load()).remove({ key: NATIVE_REFRESH_KEY })
+      } catch (error) {
+        if (isNotFound(error)) return
+        throw new Error('Veilige opslag kon niet gewist worden.')
+      }
+    },
+  }
 }
 
 // ---------------------------------------------------------------------------
-// c) Tauri (Windows/macOS): STUB
+// c) Tauri (Windows/macOS): OS-keychain via eigen Rust-commands
 // ---------------------------------------------------------------------------
 
-/**
- * TODO: bouwen met een keyring-plugin (macOS Keychain / Windows Credential Manager)
- * of tauri-plugin-stronghold. Bewust geen terugval op de web-adapter.
- */
-export const tauriAdapter: SecureStorage = {
-  async getRefreshToken() {
-    notImplemented('tauriAdapter')
-  },
-  async setRefreshToken() {
-    notImplemented('tauriAdapter')
-  },
-  async clearRefreshToken() {
-    notImplemented('tauriAdapter')
-  },
-}
+type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>
 
-function notImplemented(adapter: string): never {
-  throw new Error(`${adapter}: not implemented. Veilige opslag van het refresh token is voor dit platform nog niet gebouwd.`)
+/**
+ * De Rust-kant (src-tauri, fase 3) bewaart het token met de keyring-crate in
+ * Windows Credential Manager / macOS Keychain. Commands:
+ *   refresh_token_get   -> string | null
+ *   refresh_token_set   { token }
+ *   refresh_token_clear
+ *
+ * @param invoke alleen te vervangen in tests.
+ */
+export function createTauriAdapter(
+  invoke: Invoke = async (command, args) => (await import('@tauri-apps/api/core')).invoke(command, args),
+): SecureStorage {
+  return {
+    async getRefreshToken() {
+      return (await invoke<string | null>('refresh_token_get')) || null
+    },
+    async setRefreshToken(token: string) {
+      await invoke('refresh_token_set', { token })
+    },
+    async clearRefreshToken() {
+      await invoke('refresh_token_clear')
+    },
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -124,11 +175,12 @@ function notImplemented(adapter: string): never {
 
 let selected: SecureStorage | null = null
 
-/** Kiest één keer de adapter voor het huidige platform. */
+/** Kiest één keer de adapter voor het huidige platform. Geen terugval op web. */
 export function getSecureStorage(): SecureStorage {
   if (!selected) {
-    if (isTauri()) selected = tauriAdapter
-    else if (Capacitor.isNativePlatform()) selected = capacitorAdapter
+    const platform = getPlatform()
+    if (platform === 'tauri') selected = createTauriAdapter()
+    else if (platform === 'capacitor-ios' || platform === 'capacitor-android') selected = createCapacitorAdapter()
     else selected = createWebDevAdapter()
   }
   return selected

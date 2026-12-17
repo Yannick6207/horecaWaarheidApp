@@ -4,22 +4,16 @@
  * session.ts (auth-endpoints) of client.ts (alle andere endpoints).
  */
 import { maskTokens } from '../auth/redact'
+import { resolveApiBaseUrl } from '../config'
+import { getPlatform } from '../platform'
 import type { WpErrorResponse } from './types'
 
-const RELATIVE_BASE = '/wp-json/horecawaarheid/v1'
-
 /**
- * Dev: altijd relatief, zodat de Vite-proxy het doorstuurt (de CORS-regels van
- * de API staan http://localhost:5173 niet toe).
- * Productie/native: VITE_API_BASE, bijv. https://dev.horecawaarheid.nl/wp-json/horecawaarheid/v1.
+ * Basis-URL uit VITE_API_BASE_URL (zie src/config.ts).
+ * Browser in dev: relatief, de Vite-proxy stuurt het door (de CORS-regels van de API
+ * staan http://localhost:5173 niet toe). Apps: volledige https-URL.
  */
-export const API_BASE = (import.meta.env.DEV ? RELATIVE_BASE : import.meta.env.VITE_API_BASE || RELATIVE_BASE).replace(
-  /\/+$/,
-  '',
-)
-
-/** Naam van dit apparaat, zichtbaar bij de sessies in WordPress. */
-export const DEVICE_NAME = 'Webbrowser'
+export const API_BASE = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL, getPlatform(), import.meta.env.DEV)
 
 export class ApiError extends Error {
   /** HTTP-status; 0 bij een netwerkfout. */

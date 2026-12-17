@@ -10,7 +10,7 @@
  * Tokens komen nooit in React-state of context. De UI hoort alleen via
  * onSessionEnded() dat de sessie voorbij is (en gaat dan naar /login).
  */
-import { ApiError, DEVICE_NAME, isSessionRejected, parse, send } from '../api/http'
+import { ApiError, isSessionRejected, parse, send } from '../api/http'
 import type {
   AuthenticatedResponse,
   LoginResponse,
@@ -18,6 +18,7 @@ import type {
   TokenPair,
   TwoFactorResponse,
 } from '../api/types'
+import { deviceName } from '../platform'
 import { clearAccessToken, getAccessToken, setAccessToken } from './accessToken'
 import { getSecureStorage } from './secureStorage'
 
@@ -188,7 +189,7 @@ export async function login(email: string, password: string): Promise<LoginOutco
   pendingChallenge = null
   const response = await send(
     '/auth/login',
-    { method: 'POST', body: { email, password, device_name: DEVICE_NAME } },
+    { method: 'POST', body: { email, password, device_name: deviceName() } },
     null,
   )
   const result = await parse<LoginResponse>(response)
@@ -216,7 +217,7 @@ export async function verifyTwoFactor(code: string): Promise<AuthenticatedRespon
   try {
     const response = await send(
       '/auth/two-factor',
-      { method: 'POST', body: { challenge_token: pendingChallenge.token, code, device_name: DEVICE_NAME } },
+      { method: 'POST', body: { challenge_token: pendingChallenge.token, code, device_name: deviceName() } },
       null,
     )
     result = await parse<TwoFactorResponse>(response)

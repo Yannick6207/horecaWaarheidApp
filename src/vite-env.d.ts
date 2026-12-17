@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** Alleen buiten dev; in dev gebruikt de app altijd relatieve URL's via de Vite-proxy. */
-  readonly VITE_API_BASE?: string
+  /** Basis-URL van de API: relatief (browser + Vite-proxy) of een volledige https-URL. */
+  readonly VITE_API_BASE_URL?: string
 }
 
 interface ImportMeta {
