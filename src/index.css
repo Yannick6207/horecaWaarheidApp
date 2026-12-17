@@ -117,7 +117,9 @@ ul {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: max(2rem, env(safe-area-inset-top)) 1rem 2rem;
+  /* Safe areas (notch, statusbalk, gebaarbalk). In de browser zijn ze 0. */
+  padding: calc(2rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right))
+    calc(2rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
 }
 
 .auth-card {
@@ -276,7 +278,8 @@ ul {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: max(0.75rem, env(safe-area-inset-top)) 1rem 0.75rem;
+  padding: calc(0.75rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right)) 0.75rem
+    calc(1rem + env(safe-area-inset-left));
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
@@ -289,7 +292,8 @@ ul {
 .content {
   max-width: 960px;
   margin: 0 auto;
-  padding: 1rem 1rem calc(2rem + env(safe-area-inset-bottom));
+  padding: 1rem calc(1rem + env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom))
+    calc(1rem + env(safe-area-inset-left));
   display: grid;
   gap: 1rem;
 }
@@ -318,7 +322,8 @@ ul {
 
 @media (min-width: 640px) {
   .content {
-    padding-inline: 1.5rem;
+    padding-left: calc(1.5rem + env(safe-area-inset-left));
+    padding-right: calc(1.5rem + env(safe-area-inset-right));
   }
 
   .card {

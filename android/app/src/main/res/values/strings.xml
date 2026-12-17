@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Horecawaarheid</string>
+    <string name="title_activity_main">Horecawaarheid</string>
+    <string name="package_name">nl.horecawaarheid.app</string>
+    <string name="custom_url_scheme">nl.horecawaarheid.app</string>
+</resources>

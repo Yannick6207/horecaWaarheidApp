@@ -7,6 +7,7 @@
  *   Faalt dat ook, dan logout() en terug naar het loginscherm. Geen lussen.
  */
 import { accessTokenExpiresWithin, getAccessToken } from '../auth/accessToken'
+import { getSecureStorage } from '../auth/secureStorage'
 import { logout, refreshAccessToken } from '../auth/session'
 import { isSessionRejected, parse, send, type RequestOptions } from './http'
 import type { DashboardResponse, MeResponse } from './types'
@@ -31,6 +32,21 @@ async function ensureAccessToken(): Promise<string | null> {
     throw error
   }
   return getAccessToken()
+}
+
+/**
+ * Bij het hervatten van de app: is het access token (bijna) verlopen en is er
+ * een sessie, dan nu verversen. Gooit nooit: bij een netwerkfout probeert het
+ * volgende request het opnieuw; een afgewezen sessie is al uitgelogd.
+ */
+export async function refreshSessionIfNeeded(): Promise<void> {
+  if (!accessTokenExpiresWithin(PROACTIVE_REFRESH_MS)) return
+  try {
+    if (!(await getSecureStorage().getRefreshToken())) return
+    await ensureAccessToken()
+  } catch {
+    // zie hierboven
+  }
 }
 
 /** Een request naar de API met het access token. Gebruik dit niet voor /auth/*. */

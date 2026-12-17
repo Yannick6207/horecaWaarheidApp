@@ -35,7 +35,19 @@ dist-ssr
 # Testen
 coverage
 
-# Latere native builds (Capacitor / Tauri)
-/android
-/ios
+# Native builds: android/ en ios/ worden wel gecommit (Capacitor zet er zelf
+# een .gitignore in voor build-uitvoer).
 /src-tauri/target
+
+# Signing en secrets: NOOIT committen
+*.jks
+*.keystore
+keystore.properties
+*.p12
+*.p8
+*.pfx
+*.cer
+*.mobileprovision
+*.provisionprofile
+google-services.json
+GoogleService-Info.plist

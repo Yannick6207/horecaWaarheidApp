@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 en lager. Het versleutelde refresh token (cap_sec.xml) nooit meenemen:
+     de Keystore-sleutel gaat niet mee, dus een teruggezet token is onbruikbaar. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="cap_sec.xml" />
+</full-backup-content>
