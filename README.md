@@ -52,26 +52,32 @@ worden echt gemaild. Tokens van de lokale WordPress werken alleen lokaal.
 ```
 src/
   api/
-    types.ts       request/response-vormen, overgenomen uit de plugin
-    api.ts         createApiClient: Bearer, 401 -> single-flight refresh -> 1 retry, ApiError
-    client.ts      de gedeelde client-instantie (hier wordt de TokenStorage gekozen)
-    api.test.ts    tests van de API-laag met een gemockte fetch
+    types.ts         request/response-vormen, overgenomen uit de plugin
+    http.ts          één request + ApiError (weet niets van tokenopslag)
+    client.ts        api.me()/api.dashboard(): Bearer, proactief verversen, 401 -> refresh -> 1 retry -> logout
   auth/
-    tokenStorage.ts  TokenStorage-interface + WebTokenStorage (alleen browser)
-    authContext.ts   AuthContext + useAuth()
-    AuthProvider.tsx sessiestatus, opstarten (stil refreshen + /me), login, 2FA, logout
+    accessToken.ts   access token, alleen in het geheugen
+    secureStorage.ts SecureStorage-interface + web/Capacitor/Tauri-adapters (enige plek met storage-API's)
+    session.ts       login, 2FA, restoreSession, refreshAccessToken (single-flight), logout
+    redact.ts        maskTokens(): hwa_/hwr_ maskeren
+    authContext.ts   AuthContext + useAuth() (alleen status + gebruiker, nooit tokens)
+    AuthProvider.tsx sessiestatus, opstarten, login, 2FA, logout
   components/      ProtectedRoute, PublicOnlyRoute, layout
   pages/           LoginPage, TwoFactorPage, DashboardPage
+  test/helpers.ts  nep-SecureStorage en fetch-helpers voor de tests
 ```
 
 ## Tokens
 
-- Access token `hwa_…` (15 min) gaat mee als `Authorization: Bearer …`.
+- Access token `hwa_…` (15 min): alleen in het geheugen (`accessToken.ts`). Na herladen weg;
+  dan haalt `restoreSession()` een nieuw op met het refresh token.
 - Refresh token `hwr_…` (30 dagen) roteert bij elke `/auth/refresh`. Daarom loopt er
-  hoogstens één refresh tegelijk: gelijktijdige 401's wachten op dezelfde promise.
-- Browser: access token alleen in het geheugen, refresh token in `localStorage`.
-  De native builds krijgen een eigen `TokenStorage` met veilige opslag; pas daarvoor
-  alleen `src/api/client.ts` aan.
+  hoogstens één refresh tegelijk en wordt het nieuwe token direct opgeslagen.
+- Opslag van het refresh token alleen via `getSecureStorage()`:
+  - browser, dev: `sessionStorage["hw_dev_refresh"]` (TIJDELIJK, weg als het tabblad sluit);
+  - browser, productie: alleen in het geheugen;
+  - Capacitor / Tauri: stubs die `not implemented` gooien, nog te bouwen.
+- Nooit tokens in localStorage, cookies, de URL, React-state of logs.
 
 ## Bekend aandachtspunt (backend)
 

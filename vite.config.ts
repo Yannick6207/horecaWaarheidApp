@@ -7,7 +7,11 @@ export default defineConfig(({ mode }) => {
   // Zonder VITE_-prefix: deze waarden zijn alleen voor de dev-server en komen
   // niet in de app-bundle terecht.
   const env = loadEnv(mode, '.', '')
-  const target = env.DEV_PROXY_TARGET || 'http://dev.horecawaarheid.nl'
+  // Standaard de online dev-server via HTTPS. In .env kun je naar een lokale
+  // WordPress wijzen (DEV_PROXY_TARGET / DEV_PROXY_WP_PATH, zie .env.example).
+  // De CORS-regels op de server blijven ongewijzigd: de browser praat alleen met
+  // de Vite-server (zelfde origin) en de app gebruikt in dev relatieve URL's.
+  const target = env.DEV_PROXY_TARGET || 'https://dev.horecawaarheid.nl'
   // Optioneel: pad van een WordPress in een submap zonder nette permalinks,
   // bijv. "/php projecten/dev". Dan wordt /wp-json/... -> <pad>/index.php?rest_route=/...
   const wpPath = (env.DEV_PROXY_WP_PATH || '').replace(/\/+$/, '')

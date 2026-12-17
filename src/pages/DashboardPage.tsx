@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { isApiError } from '../api/api'
+import { isApiError } from '../api/http'
 import { api } from '../api/client'
 import type { DashboardResponse, MeResponse, Subscription, Tone } from '../api/types'
 import { useAuth } from '../auth/authContext'

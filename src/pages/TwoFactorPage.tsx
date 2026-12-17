@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router'
-import { isApiError } from '../api/api'
+import { isApiError } from '../api/http'
 import { useAuth } from '../auth/authContext'
 import { AuthLayout } from '../components/AuthLayout'
 

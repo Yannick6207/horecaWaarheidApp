@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../api/client'
 import type { ApiUser, MeResponse } from '../api/types'
+import * as session from './session'
 import {
   AuthContext,
   type AuthContextValue,
@@ -56,30 +57,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('unauthenticated')
   }, [])
 
-  // Kan de API-laag de sessie niet meer vernieuwen, dan zijn we uitgelogd.
-  // ProtectedRoute stuurt de gebruiker vervolgens naar /login.
-  useEffect(() => {
-    api.setSessionExpiredHandler(markLoggedOut)
-    return () => api.setSessionExpiredHandler(undefined)
-  }, [markLoggedOut])
+  // Eindigt de sessie (uitgelogd, refresh afgewezen, 401 na retry), dan zijn we
+  // uitgelogd. ProtectedRoute stuurt de gebruiker vervolgens naar /login.
+  // Context bevat alleen status + gebruiker, nooit tokens.
+  useEffect(() => session.onSessionEnded(markLoggedOut), [markLoggedOut])
 
-  // Opstarten: staat er een refresh token, stil vernieuwen en /me ophalen.
+  // Opstarten: met het opgeslagen refresh token een nieuw access token ophalen, dan /me.
   useEffect(() => {
     if (bootstrapped.current) return
     bootstrapped.current = true
 
     void (async () => {
-      if (!(await api.hasStoredSession())) {
-        setStatus('unauthenticated')
-        return
-      }
       try {
-        await api.refresh()
+        if (!(await session.restoreSession())) {
+          setStatus('unauthenticated')
+          return
+        }
         const me = await api.me()
         setUserState(me)
         setStatus('authenticated')
       } catch {
-        // Refresh afgewezen (tokens zijn dan al gewist) of geen verbinding.
+        // Geen verbinding of serverfout. Het refresh token blijft staan.
         setUserState(null)
         setStatus('unauthenticated')
       }
@@ -88,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string): Promise<LoginResult> => {
-      const result = await api.login(email, password)
+      const result = await session.login(email, password)
 
       if (result.status === 'two_factor_required') {
         setChallenge({
@@ -112,7 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!challenge) throw new Error('Geen lopende 2FA-stap')
       // Bij een fout (ook verlopen/geblokkeerd) blijft de challenge staan; het
       // 2FA-scherm toont de melding en wist hem via cancelTwoFactor().
-      const result = await api.verifyTwoFactor(challenge.challengeToken, code)
+      const result = await session.verifyTwoFactor(challenge.challengeToken, code)
       setChallenge(null)
       setUserState(result.user)
       setStatus('authenticated')
@@ -123,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const cancelTwoFactor = useCallback(() => setChallenge(null), [setChallenge])
 
   const logout = useCallback(async () => {
-    await api.logout() // wist de tokens altijd, ook als de request faalt
+    await session.logout() // wist de tokens altijd, ook als de request faalt
     setChallenge(null)
     markLoggedOut()
   }, [markLoggedOut, setChallenge])
