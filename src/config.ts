@@ -32,3 +32,23 @@ export function resolveApiBaseUrl(raw: string | undefined, platform: Platform, i
   }
   return value
 }
+
+/** Website-URL uit VITE_SITE_URL: altijd https, zonder slash aan het eind. */
+export function resolveSiteUrl(raw: string | undefined): string {
+  const value = (raw ?? '').trim().replace(/\/+$/, '')
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    throw new Error('VITE_SITE_URL ontbreekt of is geen geldige URL. Zie .env.production.')
+  }
+  if (url.protocol !== 'https:') throw new Error('VITE_SITE_URL moet https gebruiken.')
+  return value
+}
+
+export const SITE_URL = resolveSiteUrl(import.meta.env.VITE_SITE_URL)
+
+/** Pagina op de website, bijv. sitePage('privacybeleid'). */
+export function sitePage(slug: string): string {
+  return `${SITE_URL}/${slug}/`
+}

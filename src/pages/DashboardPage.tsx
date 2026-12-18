@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { isApiError } from '../api/http'
 import { api } from '../api/client'
 import type { DashboardResponse, MeResponse, Subscription, Tone } from '../api/types'
@@ -107,6 +107,10 @@ export function DashboardPage() {
             onSelectEntry={(id) => setEntryId(id)}
           />
         )}
+
+        <footer className="account-footer">
+          <Link to="/account-verwijderen">Account verwijderen</Link>
+        </footer>
       </main>
     </div>
   )

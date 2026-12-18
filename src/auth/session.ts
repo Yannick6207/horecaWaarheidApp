@@ -233,6 +233,14 @@ export async function verifyTwoFactor(code: string): Promise<AuthenticatedRespon
 }
 
 /**
+ * Alleen lokaal uitloggen, zonder /auth/logout. Voor als de server de sessie al
+ * heeft beëindigd, bijvoorbeeld na het verwijderen van het account.
+ */
+export async function endLocalSession(): Promise<void> {
+  await endSession()
+}
+
+/**
  * Beëindigt de sessie op de server (fouten worden genegeerd) en wist daarna
  * ALTIJD het access token en het refresh token.
  */

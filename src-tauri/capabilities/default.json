@@ -1,11 +1,24 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Minimaal: alleen de drie keychain-commands voor het refresh token. Geen shell, geen bestandssysteem.",
-  "windows": ["main"],
+  "description": "Minimaal: de drie keychain-commands en links openen naar horecawaarheid.nl. Geen shell, geen bestandssysteem.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "allow-refresh-token-get",
     "allow-refresh-token-set",
-    "allow-refresh-token-clear"
+    "allow-refresh-token-clear",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://horecawaarheid.nl/*"
+        },
+        {
+          "url": "https://dev.horecawaarheid.nl/*"
+        }
+      ]
+    }
   ]
 }

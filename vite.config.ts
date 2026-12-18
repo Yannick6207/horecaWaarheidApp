@@ -42,7 +42,7 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       include: ['src/**/*.test.{ts,tsx}'],
       restoreMocks: true,
-      env: { VITE_API_BASE_URL: '/wp-json/horecawaarheid/v1' },
+      env: { VITE_API_BASE_URL: '/wp-json/horecawaarheid/v1', VITE_SITE_URL: 'https://horecawaarheid.nl' },
       // Node 25+ heeft een eigen (lege) localStorage die die van jsdom verdringt.
       // De tests moeten de jsdom-versie zien.
       poolOptions: {

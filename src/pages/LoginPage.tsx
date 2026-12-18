@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { isApiError } from '../api/http'
 import { useAuth } from '../auth/authContext'
 import { AuthLayout } from '../components/AuthLayout'
@@ -111,6 +111,10 @@ export function LoginPage() {
           {submitting ? 'Bezig met inloggen…' : 'Inloggen'}
         </button>
       </form>
+
+      <p className="auth-switch">
+        Nog geen account? <Link to="/registreren">Account aanmaken</Link>
+      </p>
     </AuthLayout>
   )
 }

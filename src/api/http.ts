@@ -24,12 +24,14 @@ export class ApiError extends Error {
   readonly retryAfter?: number
   /** Alleen bij fouten van /auth/two-factor: true = de gebruiker moet opnieuw inloggen. */
   readonly restartLogin?: boolean
+  /** Alleen bij validatiefouten: melding per veld. */
+  readonly fields?: Record<string, string>
 
   constructor(
     status: number,
     code: string,
     message: string,
-    extra: { retryAfter?: number; restartLogin?: boolean } = {},
+    extra: { retryAfter?: number; restartLogin?: boolean; fields?: Record<string, string> } = {},
   ) {
     // Voor de zekerheid: een token mag nooit via een foutmelding uitlekken.
     super(maskTokens(message))
@@ -38,6 +40,7 @@ export class ApiError extends Error {
     this.code = code
     this.retryAfter = extra.retryAfter
     this.restartLogin = extra.restartLogin
+    this.fields = extra.fields
   }
 }
 
@@ -120,8 +123,19 @@ function toApiError(response: Response, data: unknown): ApiError {
   }
 
   const restartLogin = typeof body?.data?.restart_login === 'boolean' ? body.data.restart_login : undefined
+  const fields = parseFields(body?.data?.fields)
 
-  return new ApiError(status, code, message, { retryAfter, restartLogin })
+  return new ApiError(status, code, message, { retryAfter, restartLogin, fields })
+}
+
+/** Alleen string-meldingen overnemen; tokens maskeren voor de zekerheid. */
+function parseFields(raw: unknown): Record<string, string> | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
+  const fields: Record<string, string> = {}
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === 'string' && value) fields[key] = maskTokens(value)
+  }
+  return Object.keys(fields).length ? fields : undefined
 }
 
 function isWpError(data: unknown): data is WpErrorResponse {

@@ -46,6 +46,11 @@ Wat al automatisch getest is, staat onderaan. Vink per platform af.
 | 13 | CORS: in Network slaagt de preflight (`OPTIONS`) met de header `Authorization` | n.v.t.² | ☐ | ☐ |
 | 14 | Geen tokens in localStorage, in de Console of in foutmeldingen | ☐ | ☐ | ☐ |
 | 15 | In de browser werkt alles nog zoals voorheen | ☐ | n.v.t. | n.v.t. |
+| 16 | Account aanmaken (`/registreren`): foutmeldingen per veld; na verzenden "Controleer je e-mail"; inloggen lukt pas na de verificatielink. *Vereist `/auth/register` op de server, zie docs/API-ACCOUNT.md.* | ☐ | ☐ | ☐ |
+| 17 | De links Algemene Voorwaarden en Privacyverklaring openen de website (browser: nieuw tabblad; Android: in-app browser; Windows: standaardbrowser) | ☐ | ☐ | ☐ |
+| 18 | Account verwijderen (dashboard → onderaan): een fout wachtwoord geeft een melding; na verwijderen volgt de bevestiging, ben je uitgelogd en is het token weg uit de veilige opslag. *Vereist `/account/delete`.* | ☐ | ☐ | ☐ |
+| 19 | Na verwijderen werkt een tweede apparaat met hetzelfde account niet meer (bij de volgende refresh: terug naar het loginscherm) | ☐ | ☐ | ☐ |
+| 20 | Zolang de endpoints ontbreken: registreren en verwijderen tonen "nog niet beschikbaar" met een link naar de website | ☐ | ☐ | ☐ |
 
 ¹ In de browser bewaart dev-modus het token tot je het tabblad sluit; een productie-webbuild bewaart het alleen in het geheugen. Na sluiten moet je dus opnieuw inloggen. Dat is de bedoeling.
 ² In de browser loopt alles via de Vite-proxy (dezelfde origin), dus daar is geen CORS.
@@ -66,7 +71,7 @@ Wat al automatisch getest is, staat onderaan. Vink per platform af.
 
 ## Al automatisch getest (17-12-2026)
 
-- **Vitest (74 tests):**
+- **Vitest (87 tests), ook registreren, verwijderen en meldingen per veld:**
   - single-flight refresh;
   - rotatie (het nieuwe refresh token direct opgeslagen);
   - 401 → refresh → één nieuwe poging → logout;
@@ -88,6 +93,7 @@ Wat al automatisch getest is, staat onderaan. Vink per platform af.
   - de CSP blokkeert `https://example.com`;
   - de keychain-commands werken en weigeren ongeldige tokens;
   - een niet-toegestaan command (`window.close`) wordt geweigerd;
+  - links openen kan alleen naar horecawaarheid.nl (ook `horecawaarheid.nl.evil.example` wordt geweigerd), en "toon in map" is niet toegestaan;
   - localStorage en sessionStorage zijn leeg.
 - **Niet getest:**
   - Android: er is nog geen Android SDK;

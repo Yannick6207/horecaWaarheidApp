@@ -12,6 +12,9 @@ mod token_store;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Alleen om links naar horecawaarheid.nl in de browser te openen
+        // (scope in capabilities/default.json).
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             token_store::refresh_token_get,
             token_store::refresh_token_set,

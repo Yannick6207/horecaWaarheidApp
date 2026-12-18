@@ -23,6 +23,8 @@ export interface WpErrorResponse {
     retry_after?: number
     /** Alleen bij fouten van /auth/two-factor: true = terug naar het loginscherm. */
     restart_login?: boolean
+    /** Alleen bij validatiefouten (bijv. /auth/register): melding per veld. */
+    fields?: Record<string, string>
     [key: string]: unknown
   }
 }
