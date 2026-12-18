@@ -1,27 +1,33 @@
 :root {
-  --bg: #f4f5f2;
+  /* Palet van horecawaarheid.nl (plugin: dashboard-shell.css, legacy-dashboard.css,
+     public-redesign.css). Het rood voor knoppen is #df2838 i.p.v. #ff3f4b van de
+     site: wit op #ff3f4b haalt het WCAG-contrast (4.5:1) niet. */
+  --bg: #f7f8fb;
   --surface: #ffffff;
-  --text: #1d2420;
-  --muted: #5d6762;
-  --border: #dde1dc;
-  --primary: #1f5d45;
-  --primary-hover: #174935;
-  --focus: #3b82f6;
+  --text: #111827;
+  --text-strong: #08111f;
+  --muted: #5f6d85;
+  --border: #dfe4ec;
+  --navy: #101827;
+  --primary: #df2838;
+  --primary-hover: #b91c2c;
+  --primary-soft: #fff1f2;
+  --focus: #df2838;
 
-  --green: #1e7a4b;
-  --green-bg: #e6f4ec;
-  --orange: #9a5b00;
-  --orange-bg: #fdf1dc;
-  --red: #b42318;
-  --red-bg: #fde8e6;
-  --neutral: #4b5563;
-  --neutral-bg: #eef0f2;
-  --info-bg: #e8f0fb;
+  --green: #067647;
+  --green-bg: #ecfdf3;
+  --orange: #b54708;
+  --orange-bg: #fff3e5;
+  --red: #b91c2c;
+  --red-bg: #fff3f4;
+  --neutral: #475569;
+  --neutral-bg: #eef2f6;
+  --info-bg: #eef2f7;
 
-  --radius: 12px;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 2px 8px rgb(0 0 0 / 0.04);
+  --radius: 14px;
+  --shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 12px 32px rgb(15 23 42 / 0.06);
 
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
   color: var(--text);
   background: var(--bg);
@@ -70,12 +76,23 @@ ul {
   font-size: 0.875rem;
 }
 
-.brand {
-  font-weight: 700;
-  font-size: 0.85rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--primary);
+.brand-logo {
+  display: block;
+  height: auto;
+}
+
+.auth-card .brand-logo {
+  width: 132px;
+  margin: 0 auto 0.5rem;
+}
+
+.topbar .brand-logo {
+  width: 56px;
+}
+
+h1,
+h2 {
+  color: var(--text-strong);
 }
 
 /* ---------- Laden ---------- */
@@ -114,6 +131,8 @@ ul {
 
 .auth-page {
   min-height: 100dvh;
+  /* Zachte rode gloed bovenaan, zoals de app-shell van de site. */
+  background: radial-gradient(circle at 50% 0, rgb(255 63 75 / 0.09), transparent 340px), var(--bg);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -124,8 +143,9 @@ ul {
 
 .auth-card {
   width: 100%;
-  max-width: 400px;
+  max-width: 440px;
   background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   padding: 1.5rem;
@@ -168,7 +188,7 @@ ul {
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 0.75rem 0.85rem;
   min-height: 48px;
   width: 100%;
@@ -179,6 +199,14 @@ ul {
 .button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+.field input:focus-visible,
+.field select:focus-visible {
+  border-color: var(--primary);
+  outline-offset: 0;
+  outline-color: rgb(223 40 56 / 0.25);
+  outline-width: 3px;
 }
 
 .field-inline {
@@ -196,13 +224,15 @@ ul {
 
 .button {
   font: inherit;
-  font-weight: 600;
-  border-radius: 8px;
+  font-weight: 700;
+  border-radius: 10px;
   border: 1px solid transparent;
   min-height: 48px;
   padding: 0.65rem 1rem;
   cursor: pointer;
-  transition: background-color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .button:disabled {
@@ -213,6 +243,7 @@ ul {
 .button-primary {
   background: var(--primary);
   color: #fff;
+  box-shadow: 0 10px 24px rgb(223 40 56 / 0.18);
 }
 
 .button-primary:hover:not(:disabled) {
@@ -231,7 +262,7 @@ ul {
 
 .button-link {
   background: none;
-  color: var(--primary);
+  color: var(--primary-hover);
   text-decoration: underline;
   min-height: 44px;
 }
@@ -284,6 +315,13 @@ ul {
   border-bottom: 1px solid var(--border);
 }
 
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
 .topbar-user {
   font-size: 0.9rem;
   color: var(--muted);
@@ -308,6 +346,7 @@ ul {
 
 .card {
   background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   padding: 1rem;
@@ -508,5 +547,5 @@ ul {
 .meter > span {
   display: block;
   height: 100%;
-  background: var(--primary);
+  background: var(--navy);
 }

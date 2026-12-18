@@ -5,6 +5,7 @@ import { api } from '../api/client'
 import type { DashboardResponse, MeResponse, Subscription, Tone } from '../api/types'
 import { useAuth } from '../auth/authContext'
 import { FullPageSpinner } from '../components/FullPageSpinner'
+import logo from '../assets/logo.png'
 import { formatDate, formatEuro, formatPercent } from '../lib/format'
 
 type LoadState =
@@ -76,8 +77,8 @@ export function DashboardPage() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div>
-          <p className="brand">Horecawaarheid</p>
+        <div className="topbar-brand">
+          <img className="brand-logo" src={logo} alt="Horecawaarheid" width={333} height={258} />
           {name && <p className="topbar-user">{name}</p>}
         </div>
         <button className="button button-secondary button-small" type="button" onClick={handleLogout} disabled={loggingOut}>
