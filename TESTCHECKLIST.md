@@ -71,7 +71,7 @@ Wat al automatisch getest is, staat onderaan. Vink per platform af.
 
 ## Al automatisch getest (17-12-2026)
 
-- **Vitest (87 tests), ook registreren, verwijderen en meldingen per veld:**
+- **Vitest (88 tests), ook registreren, verwijderen en meldingen per veld:**
   - single-flight refresh;
   - rotatie (het nieuwe refresh token direct opgeslagen);
   - 401 → refresh → één nieuwe poging → logout;
@@ -95,8 +95,21 @@ Wat al automatisch getest is, staat onderaan. Vink per platform af.
   - een niet-toegestaan command (`window.close`) wordt geweigerd;
   - links openen kan alleen naar horecawaarheid.nl (ook `horecawaarheid.nl.evil.example` wordt geweigerd), en "toon in map" is niet toegestaan;
   - localStorage en sessionStorage zijn leeg.
+- **Android-emulator (18-12-2026, API 37, productie-API, debug-build via CDP en adb):**
+  - origin `https://localhost`; `fetch` met Bearer naar productie geeft een leesbare 401 (CORS in orde, test 13);
+  - opstarten zonder token → loginscherm. *Hierbij gevonden en opgelost: de app bleef hangen op
+    "Sessie herstellen…", omdat `await` het plugin-proxy van Capacitor als promise zag;*
+  - `cap_sec.xml` bevat alleen een versleutelde waarde; geen `ALLOW_BACKUP` in de pakketvlaggen;
+  - ongeldig refresh token + herstart → loginscherm en het token is gewist (test 8);
+  - inloggen in vliegtuigmodus → "Geen verbinding met de server…" (test 9);
+  - opstarten in vliegtuigmodus met token → "Geen verbinding", het token blijft staan; "Opnieuw proberen" werkt weer online (test 10);
+  - terugknop op het loginscherm sluit de app (test 11);
+  - layout staand en liggend niet onder de statusbalk of de gebarenbalk (test 12);
+  - localStorage, sessionStorage en cookies leeg (test 14);
+  - registreren toont "nog niet beschikbaar" met een link naar de website (test 20);
+  - de Privacyverklaring opent in een Custom Tab; terug brengt je in de app (test 17).
 - **Niet getest:**
-  - Android: er is nog geen Android SDK;
+  - Android: alles met een echt account (test 1–7, 16, 18, 19);
   - iOS en macOS: er is geen Mac;
   - echte logins: daar zijn inloggegevens voor nodig, die test je zelf;
   - de dev-API via HTTPS: het certificaat ontbreekt nog.

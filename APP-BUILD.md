@@ -30,6 +30,10 @@ Zie ook:
 **Android** (Windows, macOS of Linux)
 - Android Studio met de Android SDK (compileSdk/targetSdk 37, minSdk 26) en een emulator of toestel.
 - JDK 21 (Android Studio levert er een mee).
+- Buiten Android Studio (Git Bash) per sessie:
+  `export ANDROID_HOME="$LOCALAPPDATA/Android/Sdk" JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"`.
+- Emulator op Windows: hardwareversnelling via het Windows-onderdeel **Windows Hypervisor Platform**
+  (daarna herstarten). Controleren met `emulator -accel-check`.
 
 **iOS** (alleen op een Mac)
 - Xcode (iOS 16.0 of hoger als deployment target).
