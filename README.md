@@ -1,13 +1,14 @@
 # Horecawaarheid app
 
-React + TypeScript (Vite) app voor Horecawaarheid. Dit is de eerste versie, alleen voor de browser.
-Later wordt dezelfde code verpakt met Capacitor (iOS/Android) en Tauri (Windows/macOS).
+React + TypeScript (Vite) app voor Horecawaarheid. Dezelfde code draait in de browser en wordt
+verpakt met Capacitor (iOS/Android) en Tauri (Windows/macOS). Bouwen, signen en publiceren van
+de apps: zie [APP-BUILD.md](APP-BUILD.md).
 
 De backend is de WordPress-plugin `horecawaarheid-mvp` (REST namespace `horecawaarheid/v1`).
 
 ## Starten
 
-Vereist Node 20+ (getest met Node 21.6; daarom Vite 6 en Vitest 3).
+Vereist Node 24+ (voor de Capacitor CLI 9; getest met Node 26.15).
 
 1. Start in het XAMPP Control Panel **Apache** en **MySQL**.
 2. Dan:
