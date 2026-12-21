@@ -40,11 +40,11 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 |---|---|---|---|
 | 1 | Dashboard (KPI's, trends, waarschuwingen) | shortcode (GET) | **Ja**: `GET /dashboard` |
 | 2 | Financiële invoer | formulier-post + nonce | **Ja** (sinds stap 2 van fase 2): `/financial`, `/financial/preview`, `/financial/entries` |
-| 3 | Contracten: overzicht en detail/analyse | shortcode (GET) | Nee |
+| 3 | Contracten: overzicht en detail/analyse | shortcode (GET) | **Ja** (stap 3): `GET /contracts`, `GET /contracts/{id}` |
 | 4 | Contract uploaden + AI-analyse | `wp_ajax_hw_contract_upload` + nonce (fallback: formulier-post) | Nee |
-| 5 | Analysestatus, herstel na onderbroken upload | `wp_ajax_*` + nonce | Nee |
-| 6 | Contract opnieuw analyseren | `wp_ajax_hw_contract_reanalyse` / `admin_post_*` + nonce | Nee |
-| 7 | Contract verwijderen | `admin_post_hw_contract_delete` + nonce in URL | Nee |
+| 5 | Analysestatus, herstel na onderbroken upload | `wp_ajax_*` + nonce | Deels: `GET /contracts/{id}/status`; herstel via `upload_token` volgt bij stap 4 |
+| 6 | Contract opnieuw analyseren | `wp_ajax_hw_contract_reanalyse` / `admin_post_*` + nonce | **Ja** (stap 3): `POST /contracts/{id}/reanalyse` |
+| 7 | Contract verwijderen | `admin_post_hw_contract_delete` + nonce in URL | **Ja** (stap 3): `POST /contracts/{id}/delete` |
 | 8 | Contract bekijken (preview) | `admin_post_hw_contract_privacy_view` + nonce | Nee |
 | 9 | Voorbeeldcontracten | shortcode (GET) + `admin_post_*` preview | Nee |
 | 10 | Adviezen | shortcode (GET) | Nee (alleen top 3 in `/dashboard`) |
@@ -103,7 +103,8 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Uit (lijst):** per contract id, `contract_naam`, `contract_type`, `contract_status` (Actief/Loopt af/Verlopen/Concept), `contract_risico`, `contract_einddatum`, analysestatus. Daarnaast verloopwaarschuwingen (`id`, `name`, `days`).
 - **Uit (detail, `hw_contract_analysis_data`):** `title`, `status`, `error`, `score`, `risk`, `points`, `positive_points`, `hidden_risks`, `advice_items`, `checklist_control`, `missing_parts`, `main_risks`, `improvement_advice`, `summary`, `confidence`, `clauses_reviewed`, `analyzed_at`, `analyzed_at_requires_reanalysis`.
 - **Aanroep nu:** shortcode (GET), eigenaarscontrole via `hw_user_can_view_post()`.
-- **Bearer-endpoint:** nee.
+- **Bearer-endpoint:** **ja** (`includes/api/api-routes-contracts.php`): `GET /contracts` en `GET /contracts/{id}`. In de app ziet ook een beheerder alleen de eigen contracten; een contract van een ander geeft 404.
+- **In de app:** `src/pages/ContractsPage.tsx` (`/contracten`) en `src/pages/ContractDetailPage.tsx` (`/contracten/:id`). Test: `tests/api-contracts-smoke.php`.
 
 ## 4. Contract uploaden en AI-analyse
 
@@ -127,7 +128,7 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Uit:** `contract_id`, `status`, `error`, `last_run`.
 - **Limiet:** 120 statusverzoeken per minuut per contract.
 - **Aanroep nu:** `wp_ajax_*` + nonce `hw_contract_ajax`.
-- **Bearer-endpoint:** nee.
+- **Bearer-endpoint:** deels. `GET /contracts/{id}/status` (zelfde limiet, gedeeld met de website). De app pollt elke 2,5 seconden zolang de status `processing` is. Herstel via `upload_token` komt bij stap 4.
 
 ## 6. Contract opnieuw analyseren
 
@@ -136,7 +137,7 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Uit:** `status` (`processing`, of de huidige status als plannen niet lukt), `error`.
 - **Limieten:** 5 keer per uur per contract, plus de maandelijkse analyselimiet.
 - **Aanroep nu:** AJAX + nonce, of `admin_post` + nonce `hw_contract_reanalyse_{id}` in de URL.
-- **Bearer-endpoint:** nee.
+- **Bearer-endpoint:** **ja**, `POST /contracts/{id}/reanalyse`: plant via cron in, zoals de AJAX-route (202 `processing`; 403 `hw_contract_analysis_limit`; 429 na 5 pogingen per uur).
 
 ## 7. Contract verwijderen
 
@@ -144,7 +145,7 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **In:** `contract_id`.
 - **Uit:** redirect met `hw_contract_deleted=1`.
 - **Aanroep nu:** `admin_post_hw_contract_delete` + nonce `hw_contract_delete_{id}` in de URL (GET).
-- **Bearer-endpoint:** nee.
+- **Bearer-endpoint:** **ja**, `POST /contracts/{id}/delete` (naar de prullenbak, zoals de website). POST in plaats van DELETE vanwege de CORS-regels.
 
 ## 8. Contract bekijken (preview)
 
@@ -319,14 +320,13 @@ Alle endpoints onder `/horecawaarheid/v1/`, met `hw_api_require_bearer_user`, ei
 Oorspronkelijk plan:
 - ~~`GET /financial/entries`~~, ~~`GET /financial/entries/{id}`~~, `POST /financial/entries`, ~~`DELETE /financial/daily/{date}`~~, `POST /financial/preview`
 
-**Contracten:**
-- `GET /contracts`: lijst + verloopwaarschuwingen + verbruik
-- `GET /contracts/{id}`: metadata + `hw_contract_analysis_data()`
+**Contracten: lijst, detail, status, opnieuw analyseren en verwijderen klaar (stap 3).** Test: `tests/api-contracts-smoke.php`; schermen: `ContractsPage.tsx` en `ContractDetailPage.tsx`. Verwijderen is `POST /contracts/{id}/delete` in plaats van `DELETE /contracts/{id}`. Nog open:
+- ~~`GET /contracts`~~, ~~`GET /contracts/{id}`~~
 - `POST /contracts` (multipart): upload + analyse, dezelfde validatie en limieten als `hw_ajax_contract_upload`
-- `GET /contracts/{id}/status`
-- `GET /contracts/recover?upload_token=`
-- `POST /contracts/{id}/reanalyse`
-- `DELETE /contracts/{id}`
+- ~~`GET /contracts/{id}/status`~~
+- `GET /contracts/recover?upload_token=` (stap 4)
+- ~~`POST /contracts/{id}/reanalyse`~~
+- ~~`DELETE /contracts/{id}`~~
 - `GET /contracts/{id}/preview`: originele preview als binair bestand, alleen voor de eigenaar
 - `GET /contracts/examples` en `GET /contracts/examples/{key}` (+ `/preview`)
 
