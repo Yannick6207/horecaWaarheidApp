@@ -81,29 +81,48 @@ Mogelijke veldnamen: `kvk_nummer`, `contactpersoon`, `email`, `password` en `acc
 Alleen met een geldig Bearer access token (`hw_api_require_bearer_user`). Roep dit aan voordat je het verwijderscherm toont.
 
 ### Response 200
+Kan verwijderen:
 ```json
 {
   "can_delete": true,
   "blocked_reason": null,
+  "blocked_until": null,
   "two_factor_required": true,
+  "minimum_term": null
+}
+```
+
+Geblokkeerd door een lopende minimumtermijn:
+```json
+{
+  "can_delete": false,
+  "blocked_reason": "minimum_term_active",
+  "blocked_until": "2027-09-30",
+  "two_factor_required": false,
   "minimum_term": {
     "ends_at": "2027-09-30",
     "remaining_payments": 9,
     "amount_cents": 4900,
     "currency": "EUR",
-    "next_payment_at": "2027-01-01"
+    "next_payment_at": "2027-01-01",
+    "cancellation_requested": false
   }
 }
 ```
 
 | Veld | Betekenis |
 |---|---|
-| `can_delete` | `false` voor beheerders; toon dan geen verwijderformulier. |
-| `blocked_reason` | `"admin"` of `null`. |
+| `can_delete` | `false` als verwijderen nu niet kan; toon dan geen verwijderformulier. |
+| `blocked_reason` | `null`, `"admin"` (beheerdersaccount) of `"minimum_term_active"` (lopende minimumtermijn). |
+| `blocked_until` | Bij `minimum_term_active`: de datum (`YYYY-MM-DD`) waarop de minimumtermijn eindigt. Anders `null`. |
 | `two_factor_required` | `true` als de gebruiker 2FA aan heeft. Het verwijderen vraagt dan ook een code (zie hieronder). |
-| `minimum_term` | `null`, of de lopende minimumtermijn van het abonnement. `ends_at` en `next_payment_at` zijn datums (`YYYY-MM-DD`); `amount_cents` is het bedrag per termijn. |
+| `minimum_term` | Bij `minimum_term_active`: de lopende termijn. `ends_at` en `next_payment_at` zijn datums (`YYYY-MM-DD`), `amount_cents` is het bedrag per termijn en `cancellation_requested` is `true` als de klant al heeft opgezegd. Anders `null`. |
 
-**Minimumtermijn:** loopt die nog, dan gaan de resterende termijnen na het verwijderen gewoon door, net als bij opzeggen. Mollie blijft afschrijven tot `ends_at` en stopt daarna vanzelf. Toon dit vóór het verwijderen, bijvoorbeeld: "Je abonnement heeft een minimumtermijn tot 30-09-2027. Na het verwijderen worden de resterende 9 termijnen van € 49,00 nog afgeschreven."
+**Minimumtermijn:** zolang die loopt, kan het account niet worden verwijderd, niet in de app en niet op de website. Toon in plaats van het formulier een melding, bijvoorbeeld:
+- nog niet opgezegd: "Je abonnement heeft een minimumtermijn tot 30-09-2027. Tot die datum kun je je account niet verwijderen. Je kunt wel opzeggen, dan stopt het abonnement aan het einde van de termijn.";
+- al opgezegd (`cancellation_requested: true`): "Je hebt je abonnement opgezegd. Het stopt op 30-09-2027. Daarna kun je je account verwijderen."
+
+Alleen een beheerder kan zo'n account in wp-admin verwijderen. wp-admin toont dan een waarschuwing; het Mollie-abonnement wordt direct geannuleerd.
 
 ---
 
@@ -122,7 +141,7 @@ Alleen met een geldig Bearer access token (`permission_callback => 'hw_api_requi
 
 ### Verwerking
 
-1. Beheerders (`manage_options`) worden geweigerd.
+1. Beheerders (`manage_options`) worden geweigerd. Loopt er een minimumtermijn, dan volgt 409 `hw_account_delete_minimum_term_active`. Dat gebeurt vóór het wachtwoord en de 2FA: er wordt geen code gemaild en er telt geen mislukte poging.
 2. Rate limit: de login-limiter op het e-mailadres van de gebruiker (`hw_api_login_retry_after()`). Een fout wachtwoord, een fout e-mailadres en een foute 2FA-code tellen elk als mislukte poging. Na 5 fouten in 15 minuten volgt 429.
 3. `wp_check_password()` en de controle van `confirm_email`.
 4. **2FA** (alleen als de gebruiker 2FA aan heeft):
@@ -130,21 +149,17 @@ Alleen met een geldig Bearer access token (`permission_callback => 'hw_api_requi
    - stuur daarna hetzelfde verzoek opnieuw, mét `challenge_token` en `code`. Stuur `password` en `confirm_email` ook weer mee.
 
    Een code voor inloggen werkt hier niet, en andersom. De code is 10 minuten geldig, en na 5 foute codes vervalt hij.
-5. Mollie (`hw_prepare_user_billing_for_deletion()`):
-   - abonnementen zonder lopende minimumtermijn en alle add-ons worden bij Mollie geannuleerd;
-   - een abonnement mét lopende minimumtermijn loopt door tot het einde van de termijn;
-   - loopt er geen minimumtermijn, dan wordt ook het klantobject bij Mollie verwijderd.
-
-   Lukt een van deze stappen niet, dan wordt er **niets** verwijderd (503).
-6. `hw_delete_user_platform_data($user_id)` verwijdert het account en de bijbehorende data. Alle rijen van de gebruiker in `{prefix}hw_api_tokens` worden verwijderd, dus elk access en refresh token van die gebruiker is direct ongeldig.
+5. `hw_delete_user_platform_data($user_id)`, net als op de website:
+   - eerst Mollie (`hw_prepare_user_billing_for_deletion()`): alle abonnementen en add-ons worden geannuleerd en het klantobject bij Mollie wordt verwijderd. Lukt een van deze stappen niet, dan wordt er **niets** verwijderd (503);
+   - daarna worden het account en de bijbehorende data verwijderd. Alle rijen van de gebruiker in `{prefix}hw_api_tokens` worden verwijderd, dus elk access en refresh token van die gebruiker is direct ongeldig.
 
 ### Responses
 
 **200**
 ```json
-{ "status": "deleted", "minimum_term": null }
+{ "status": "deleted" }
 ```
-`minimum_term` heeft dezelfde vorm als in de preview. Gebruik het op het bevestigingsscherm als er nog termijnen doorlopen.
+Er staat geen `minimum_term` meer in: een account met een lopende minimumtermijn wordt niet verwijderd (409).
 
 **400** `hw_account_delete_2fa_required`: code gemaild, nog niets verwijderd.
 ```json
@@ -169,6 +184,21 @@ Deze fouten zijn bewust 400 en geen 401. Bij een 401 ververst de app zijn token 
 
 **403** `hw_account_delete_invalid_password`: het wachtwoord is onjuist.
 
+**409** `hw_account_delete_minimum_term_active`: er loopt een minimumtermijn, er is niets verwijderd. `data` bevat dezelfde velden als de preview. Toon `message`, of je eigen tekst met `blocked_until`.
+```json
+{
+  "code": "hw_account_delete_minimum_term_active",
+  "message": "Je abonnement heeft een minimumtermijn tot 30 september 2027. Tot die datum kun je je account niet verwijderen. Je kunt wel opzeggen, dan stopt het abonnement aan het einde van de termijn.",
+  "data": {
+    "status": 409,
+    "can_delete": false,
+    "blocked_reason": "minimum_term_active",
+    "blocked_until": "2027-09-30",
+    "minimum_term": { "ends_at": "2027-09-30", "remaining_payments": 9, "amount_cents": 4900, "currency": "EUR", "next_payment_at": "2027-01-01", "cancellation_requested": false }
+  }
+}
+```
+
 **429** `hw_api_rate_limited`: met `data.retry_after`. Komt na te veel mislukte pogingen, of als er te veel 2FA-codes zijn aangevraagd (3 per 10 minuten).
 
 **503**: nog niets verwijderd, later opnieuw proberen. Mogelijke codes:
@@ -192,13 +222,13 @@ De app wist na een 200 zelf zijn lokale tokens en toont de bevestiging.
    Nu toont de app bij 2FA-gebruikers alleen de melding, en kunnen die hun account in de app niet verwijderen.
 2. **Preview.**
    - Roep `GET /account/delete-preview` aan bij het openen van het verwijderscherm.
-   - Toon een lopende `minimum_term` (einddatum, aantal termijnen, bedrag) vóór de bevestiging.
    - Verberg het formulier als `can_delete` `false` is.
+   - Bij `blocked_reason` `minimum_term_active`: toon de einddatum (`blocked_until`) en dat de klant kan opzeggen, of, bij `cancellation_requested: true`, dat het abonnement op die datum stopt.
    - Kondig het codeveld aan als `two_factor_required` `true` is.
-3. **Bevestigingsscherm.** Toon `minimum_term` uit het 200-antwoord, als die er is.
+3. **409 afvangen.** Komt `hw_account_delete_minimum_term_active` toch terug (bijvoorbeeld omdat de preview oud was), toon dan dezelfde melding als bij de preview. Het 200-antwoord heeft geen `minimum_term` meer.
 4. **Types.**
-   - Voeg in `src/api/types.ts` de nieuwe codes toe: `hw_account_delete_2fa_required`, `hw_account_delete_admin_forbidden`, `hw_account_delete_billing_failed` en `hw_account_delete_failed`.
-   - Voeg ook de velden `data.challenge_token` en `data.restart_two_factor` toe.
+   - Voeg in `src/api/types.ts` de nieuwe codes toe: `hw_account_delete_2fa_required`, `hw_account_delete_admin_forbidden`, `hw_account_delete_billing_failed`, `hw_account_delete_minimum_term_active` en `hw_account_delete_failed`.
+   - Voeg ook de velden `data.challenge_token`, `data.restart_two_factor`, `data.blocked_reason`, `data.blocked_until` en `data.minimum_term` toe, en in de preview `blocked_until` en `minimum_term.cancellation_requested`.
    - `ApiError` in `src/api/http.ts` neemt `data.challenge_token` en `data.restart_two_factor` nog niet over.
 5. **Registreren:** de melding "Er bestaat al een account met dit e-mailadres" komt niet meer. Hier hoeft niets te veranderen.
 
@@ -216,5 +246,6 @@ De app wist na een 200 zelf zijn lokale tokens en toont de bevestiging.
   - elk refresh token van die gebruiker geeft 401 op `/auth/refresh`;
   - een fout wachtwoord geeft 403, en na 5 fouten volgt een 429;
   - met 2FA komt eerst `hw_account_delete_2fa_required`, en daarna lukt het met de code uit de mail;
-  - met een lopende minimumtermijn blijft het Mollie-abonnement doorlopen en staat `minimum_term` in het antwoord; zonder minimumtermijn zijn het Mollie-abonnement en de Mollie-klant verwijderd.
+  - met een lopende minimumtermijn geeft de preview `can_delete: false` met `blocked_reason` `minimum_term_active` en `blocked_until`, en geeft verwijderen 409 zonder dat er een 2FA-code wordt gemaild; ook na opzeggen blijft het geblokkeerd tot de einddatum;
+  - zonder minimumtermijn zijn na het verwijderen het Mollie-abonnement en de Mollie-klant verwijderd.
 - Plugin-test: `tests/api-account-smoke.php` (zie de README van de plugin).
