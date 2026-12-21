@@ -1,7 +1,9 @@
 import { Navigate, Route, Routes } from 'react-router'
+import { AppLayout } from './components/AppLayout'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { PublicOnlyRoute } from './components/PublicOnlyRoute'
 import { AccountDeletedPage } from './pages/AccountDeletedPage'
+import { ChatPage } from './pages/ChatPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { DeleteAccountPage } from './pages/DeleteAccountPage'
 import { LoginPage } from './pages/LoginPage'
@@ -17,7 +19,10 @@ export default function App() {
         <Route path="/registreren" element={<RegisterPage />} />
       </Route>
       <Route element={<ProtectedRoute />}>
-        <Route path="/dashboard" element={<DashboardPage />} />
+        <Route element={<AppLayout />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/chat" element={<ChatPage />} />
+        </Route>
         <Route path="/account-verwijderen" element={<DeleteAccountPage />} />
       </Route>
       <Route path="/account-verwijderd" element={<AccountDeletedPage />} />

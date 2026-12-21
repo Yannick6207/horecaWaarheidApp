@@ -1,0 +1,105 @@
+import { useCallback, useState, type ReactNode } from 'react'
+import { NavLink, Outlet, useNavigate } from 'react-router'
+import { useAuth } from '../auth/authContext'
+import logo from '../assets/logo.png'
+
+interface NavItem {
+  to: string
+  label: string
+  icon: ReactNode
+}
+
+const iconProps = {
+  width: 22,
+  height: 22,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 2,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true,
+}
+
+/** De schermen in de navigatie. Nieuwe functies komen hier bij. */
+const NAV_ITEMS: NavItem[] = [
+  {
+    to: '/dashboard',
+    label: 'Dashboard',
+    icon: (
+      <svg {...iconProps}>
+        <rect x="3" y="3" width="7" height="9" rx="1.5" />
+        <rect x="14" y="3" width="7" height="5" rx="1.5" />
+        <rect x="14" y="12" width="7" height="9" rx="1.5" />
+        <rect x="3" y="16" width="7" height="5" rx="1.5" />
+      </svg>
+    ),
+  },
+  {
+    to: '/chat',
+    label: 'Assistent',
+    icon: (
+      <svg {...iconProps}>
+        <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12Z" />
+      </svg>
+    ),
+  },
+]
+
+/**
+ * Schil rond de ingelogde schermen.
+ * - Telefoon: bovenbalk met logo en uitloggen, navigatie onderin.
+ * - Breder dan 900px (Tauri, tablet, browser): zijbalk links.
+ * Welke variant zichtbaar is, regelt de CSS; er is één navigatie in de DOM.
+ */
+export function AppLayout() {
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
+  const [loggingOut, setLoggingOut] = useState(false)
+
+  const handleLogout = useCallback(async () => {
+    setLoggingOut(true)
+    await logout()
+    navigate('/login', { replace: true })
+  }, [logout, navigate])
+
+  const name = user?.display_name
+
+  return (
+    <div className="layout">
+      <header className="topbar layout-topbar">
+        <div className="topbar-brand">
+          <img className="brand-logo" src={logo} alt="Horecawaarheid" width={333} height={258} />
+          {name && <p className="topbar-user">{name}</p>}
+        </div>
+        <button className="button button-secondary button-small" type="button" onClick={handleLogout} disabled={loggingOut}>
+          {loggingOut ? 'Uitloggen…' : 'Uitloggen'}
+        </button>
+      </header>
+
+      <nav className="layout-nav" aria-label="Hoofdmenu">
+        <img className="brand-logo layout-nav-logo" src={logo} alt="Horecawaarheid" width={333} height={258} />
+        <ul>
+          {NAV_ITEMS.map((item) => (
+            <li key={item.to}>
+              <NavLink to={item.to} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+                {item.icon}
+                <span>{item.label}</span>
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+        <div className="layout-nav-footer">
+          {name && <p className="topbar-user">{name}</p>}
+          <button className="button button-secondary button-small" type="button" onClick={handleLogout} disabled={loggingOut}>
+            {loggingOut ? 'Uitloggen…' : 'Uitloggen'}
+          </button>
+        </div>
+      </nav>
+
+      <div className="layout-main">
+        <Outlet />
+      </div>
+    </div>
+  )
+}

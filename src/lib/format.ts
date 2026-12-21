@@ -43,3 +43,9 @@ export function formatCents(cents: number, currency = 'EUR'): string {
     return euro.format(cents / 100)
   }
 }
+
+/** MySQL-tijd van de site, bijv. "2026-12-21 14:32:00" -> "14:32". Leeg als er geen tijd in staat. */
+export function formatChatTime(mysql?: string): string {
+  const match = /\s(\d{2}):(\d{2})/.exec(mysql ?? '')
+  return match ? `${match[1]}:${match[2]}` : ''
+}

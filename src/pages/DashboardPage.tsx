@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { isApiError } from '../api/http'
 import { api } from '../api/client'
 import type { DashboardResponse, MeResponse, Subscription, Tone } from '../api/types'
 import { useAuth } from '../auth/authContext'
 import { FullPageSpinner } from '../components/FullPageSpinner'
-import logo from '../assets/logo.png'
 import { formatDate, formatEuro, formatPercent } from '../lib/format'
 
 type LoadState =
@@ -36,12 +35,10 @@ function toneClass(tone: Tone): string {
 }
 
 export function DashboardPage() {
-  const { user, logout, setUser } = useAuth()
-  const navigate = useNavigate()
+  const { setUser } = useAuth()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [entryId, setEntryId] = useState<number | undefined>(undefined)
   const [reloadKey, setReloadKey] = useState(0)
-  const [loggingOut, setLoggingOut] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -66,53 +63,33 @@ export function DashboardPage() {
     return () => controller.abort()
   }, [entryId, reloadKey, setUser])
 
-  const handleLogout = useCallback(async () => {
-    setLoggingOut(true)
-    await logout()
-    navigate('/login', { replace: true })
-  }, [logout, navigate])
-
-  const name = state.kind === 'ready' ? state.me.display_name : user?.display_name
-
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="topbar-brand">
-          <img className="brand-logo" src={logo} alt="Horecawaarheid" width={333} height={258} />
-          {name && <p className="topbar-user">{name}</p>}
-        </div>
-        <button className="button button-secondary button-small" type="button" onClick={handleLogout} disabled={loggingOut}>
-          {loggingOut ? 'Uitloggen…' : 'Uitloggen'}
-        </button>
-      </header>
+    <main className="content">
+      {state.kind === 'loading' && <FullPageSpinner label="Dashboard laden…" />}
 
-      <main className="content">
-        {state.kind === 'loading' && <FullPageSpinner label="Dashboard laden…" />}
+      {state.kind === 'error' && (
+        <section className="card">
+          <p className="alert alert-error" role="alert">
+            {state.message}
+          </p>
+          <button className="button button-primary" type="button" onClick={() => setReloadKey((k) => k + 1)}>
+            Opnieuw proberen
+          </button>
+        </section>
+      )}
 
-        {state.kind === 'error' && (
-          <section className="card">
-            <p className="alert alert-error" role="alert">
-              {state.message}
-            </p>
-            <button className="button button-primary" type="button" onClick={() => setReloadKey((k) => k + 1)}>
-              Opnieuw proberen
-            </button>
-          </section>
-        )}
+      {state.kind === 'ready' && (
+        <Dashboard
+          data={state.dashboard}
+          me={state.me}
+          onSelectEntry={(id) => setEntryId(id)}
+        />
+      )}
 
-        {state.kind === 'ready' && (
-          <Dashboard
-            data={state.dashboard}
-            me={state.me}
-            onSelectEntry={(id) => setEntryId(id)}
-          />
-        )}
-
-        <footer className="account-footer">
-          <Link to="/account-verwijderen">Account verwijderen</Link>
-        </footer>
-      </main>
-    </div>
+      <footer className="account-footer">
+        <Link to="/account-verwijderen">Account verwijderen</Link>
+      </footer>
+    </main>
   )
 }
 
