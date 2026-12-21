@@ -41,8 +41,8 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 | 1 | Dashboard (KPI's, trends, waarschuwingen) | shortcode (GET) | **Ja**: `GET /dashboard` |
 | 2 | Financiële invoer | formulier-post + nonce | **Ja** (sinds stap 2 van fase 2): `/financial`, `/financial/preview`, `/financial/entries` |
 | 3 | Contracten: overzicht en detail/analyse | shortcode (GET) | **Ja** (stap 3): `GET /contracts`, `GET /contracts/{id}` |
-| 4 | Contract uploaden + AI-analyse | `wp_ajax_hw_contract_upload` + nonce (fallback: formulier-post) | Nee |
-| 5 | Analysestatus, herstel na onderbroken upload | `wp_ajax_*` + nonce | Deels: `GET /contracts/{id}/status`; herstel via `upload_token` volgt bij stap 4 |
+| 4 | Contract uploaden + AI-analyse | `wp_ajax_hw_contract_upload` + nonce (fallback: formulier-post) | **Ja** (stap 4): `POST /contracts` (multipart) |
+| 5 | Analysestatus, herstel na onderbroken upload | `wp_ajax_*` + nonce | **Ja**: `GET /contracts/{id}/status`, `GET /contracts/recover?upload_token=` (stap 4) |
 | 6 | Contract opnieuw analyseren | `wp_ajax_hw_contract_reanalyse` / `admin_post_*` + nonce | **Ja** (stap 3): `POST /contracts/{id}/reanalyse` |
 | 7 | Contract verwijderen | `admin_post_hw_contract_delete` + nonce in URL | **Ja** (stap 3): `POST /contracts/{id}/delete` |
 | 8 | Contract bekijken (preview) | `admin_post_hw_contract_privacy_view` + nonce | Nee |
@@ -117,7 +117,14 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Uit:** `contract_id`, `status` (`processing`/`completed`/`failed`), `error`.
 - **Let op:** tekstextractie werkt zonder OCR. Een PDF zonder tekstlaag geeft *"Deze PDF bevat geen tekst die zonder OCR kan worden uitgelezen"*. Zie open vraag 1 over de camera.
 - **Aanroep nu:** `wp_ajax_hw_contract_upload` met de nonces `hw_contract_ajax` én `hw_save_contract`. Fallback: formulier-post naar de pagina.
-- **Bearer-endpoint:** nee.
+- **Bearer-endpoint:** **ja** (stap 4), `POST /contracts` (multipart, `includes/api/api-routes-contracts.php`):
+  - zelfde velden, validatie (`hw_validate_contract_submission`), rate limit (scope `contract_upload`, 6 per uur per gebruiker en IP, gedeeld met de website) en opslag- en analyselimiet als `hw_ajax_contract_upload`
+  - 400 `hw_contract_invalid` met `data.fields.contract_bestand`, 403 `hw_contract_storage_limit` of `hw_contract_analysis_limit`, 429 `hw_api_rate_limited`
+  - **Afwijkend van de AJAX-route:** de analyse loopt niet in het request maar wordt via cron ingepland (`hw_save_uploaded_contract(..., true)`, zoals het websiteformulier zonder JavaScript). Antwoord 202 `processing` met `contract_id` en de lijstregel; 201 met `failed` als inplannen mislukt. De app pollt daarna op het detailscherm.
+  - Een ingeplande eerste analyse wordt opgeslagen met bron `upload` (meta `_hw_contract_queued_analysis_source`). Voorheen werd dat via cron `reanalysis`, ook bij het websiteformulier.
+  - Testfilter `hw_contract_upload_allow_test_sideload` (standaard uit), omdat `is_uploaded_file()` in een test zonder HTTP faalt.
+- **In de app:** `src/pages/ContractUploadPage.tsx` (`/contracten/nieuw`): bestand kiezen (`<input type="file">`, werkt in de Android- en iOS-WebView en in Tauri), naam en type. Status is altijd Actief, net als op de website. Controle vooraf op extensie en 10 MB. Knop "Contract uploaden" op de contractenlijst (niet als de opslag- of analyselimiet bereikt is). Test: `tests/api-contracts-upload-smoke.php`.
+- **Nog niet:** de documentscanner (zie open vraag 1).
 
 ## 5. Analysestatus en herstel na een onderbroken upload
 
@@ -128,7 +135,7 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Uit:** `contract_id`, `status`, `error`, `last_run`.
 - **Limiet:** 120 statusverzoeken per minuut per contract.
 - **Aanroep nu:** `wp_ajax_*` + nonce `hw_contract_ajax`.
-- **Bearer-endpoint:** deels. `GET /contracts/{id}/status` (zelfde limiet, gedeeld met de website). De app pollt elke 2,5 seconden zolang de status `processing` is. Herstel via `upload_token` komt bij stap 4.
+- **Bearer-endpoint:** **ja**. `GET /contracts/{id}/status` (zelfde limiet, gedeeld met de website). De app pollt elke 2,5 seconden zolang de status `processing` is. `GET /contracts/recover?upload_token=` (stap 4) zoekt alleen in de eigen contracten; 400 zonder token, anders 404. De app stuurt bij elke upload een nieuw `upload_token` (`crypto.randomUUID()`, alleen in het geheugen) en zoekt na een netwerkfout of 5xx tot 8 keer (elke 1,5 s, zoals de website) het contract terug. Na een 4xx zoekt de app niet, want dan is er niets aangemaakt.
 
 ## 6. Contract opnieuw analyseren
 
@@ -320,11 +327,11 @@ Alle endpoints onder `/horecawaarheid/v1/`, met `hw_api_require_bearer_user`, ei
 Oorspronkelijk plan:
 - ~~`GET /financial/entries`~~, ~~`GET /financial/entries/{id}`~~, `POST /financial/entries`, ~~`DELETE /financial/daily/{date}`~~, `POST /financial/preview`
 
-**Contracten: lijst, detail, status, opnieuw analyseren en verwijderen klaar (stap 3).** Test: `tests/api-contracts-smoke.php`; schermen: `ContractsPage.tsx` en `ContractDetailPage.tsx`. Verwijderen is `POST /contracts/{id}/delete` in plaats van `DELETE /contracts/{id}`. Nog open:
+**Contracten: lijst, detail, status, opnieuw analyseren en verwijderen klaar (stap 3); uploaden en herstel klaar (stap 4).** Tests: `tests/api-contracts-smoke.php` en `tests/api-contracts-upload-smoke.php`; schermen: `ContractsPage.tsx`, `ContractDetailPage.tsx` en `ContractUploadPage.tsx`. Verwijderen is `POST /contracts/{id}/delete` in plaats van `DELETE /contracts/{id}`. Uploaden geeft 202 en analyseert via cron in plaats van synchroon. Nog open:
 - ~~`GET /contracts`~~, ~~`GET /contracts/{id}`~~
-- `POST /contracts` (multipart): upload + analyse, dezelfde validatie en limieten als `hw_ajax_contract_upload`
+- ~~`POST /contracts` (multipart)~~
 - ~~`GET /contracts/{id}/status`~~
-- `GET /contracts/recover?upload_token=` (stap 4)
+- ~~`GET /contracts/recover?upload_token=`~~
 - ~~`POST /contracts/{id}/reanalyse`~~
 - ~~`DELETE /contracts/{id}`~~
 - `GET /contracts/{id}/preview`: originele preview als binair bestand, alleen voor de eigenaar
@@ -355,7 +362,8 @@ Oorspronkelijk plan:
 1. **Chat-routes op Bearer.** Klein en zonder nieuwe logica, en de chat werkt dan meteen volledig in de app.
 2. **Financiële invoer.** De kern van de app: zonder invoer blijft het dashboard leeg. Inclusief de preview-berekening.
 3. **Contracten: lijst, detail, status, opnieuw analyseren, verwijderen.** Eerst de leesroutes, daarna de mutaties.
-4. **Contract uploaden (multipart).** Met de beslissing over de camera (open vraag 1).
+4. **Contract uploaden (multipart).** Met de beslissing over de camera (open vraag 1). Klaar, met bestand kiezen.
+   - 4b. **Documentscanner** (scan + OCR op het toestel + PDF met tekstlaag). Zie open vraag 1.
 5. **Contract-preview en voorbeeldcontracten.**
 6. **Adviezen.** Kleine refactor (periode als argument in plaats van `$_GET`).
 7. **Rapporten.** Refactor van het view model (data los van SVG).
@@ -376,7 +384,7 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
    - (b) aan de serverkant OCR toevoegen (nieuwe businesslogica en een externe dienst, met gevolgen voor privacy)
    - (c) de scanner van het toestel gebruiken (iOS en Android maken dan een PDF met een tekstlaag). Ik moet nog uitzoeken of dat met een Capacitor-plugin betrouwbaar lukt.
 
-   Wat wil je?
+   **Besluit (21-12-2026):** eerst (a), in stap 4 gebouwd. Daarna een aparte stap 4b met de scanner. Uitgezocht: geen gratis Capacitor-plugin levert een PDF met tekstlaag. De ML Kit-scanner (Android) en VisionKit (iOS) geven beelden of een beeld-PDF; de Capawesome-scanner zegt zelf dat er geen OCR in zit (en is een betaalde Insiders-plugin); de Capgo-scanner geeft alleen afbeeldingen. Alleen de commerciële Docutain-SDK zet herkende tekst in de PDF. Plan voor 4b: scanner + OCR op het toestel (ML Kit Text Recognition / Apple Vision) en in de app een PDF bouwen met de scan en een onzichtbare tekstlaag (pdf-lib). Eerst op een echt toestel testen of de OCR goed genoeg is en of Smalot die tekstlaag leest. Tauri houdt alleen bestand kiezen.
 2. **Afrekenen in de iOS- en Android-app.** Een digitaal abonnement verkopen via Mollie binnen de app kan in strijd zijn met de regels van Apple en Google. Mijn voorstel: de app toont status, verbruik en facturen en laat opzeggen toe, en voor kiezen, upgraden en add-ons opent de app de website in de externe browser. Akkoord, of wil je dit anders?
 3. **Backoffice/notities** (`[horecawaarheid_notities]`) is alleen voor beheerders (`manage_options`). Ik laat dit buiten de app, tenzij je het wel wilt.
 4. **Liveberekening bij financiële invoer.** Mijn voorstel is `POST /financial/preview` (server rekent, de app debouncet), zodat er geen derde kopie van de formules komt. Het nadeel is dat dit offline niet werkt. Akkoord?

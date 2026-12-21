@@ -5,6 +5,7 @@ import { PublicOnlyRoute } from './components/PublicOnlyRoute'
 import { AccountDeletedPage } from './pages/AccountDeletedPage'
 import { ChatPage } from './pages/ChatPage'
 import { ContractDetailPage } from './pages/ContractDetailPage'
+import { ContractUploadPage } from './pages/ContractUploadPage'
 import { ContractsPage } from './pages/ContractsPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { DeleteAccountPage } from './pages/DeleteAccountPage'
@@ -26,6 +27,7 @@ export default function App() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/invoer" element={<FinancialPage />} />
           <Route path="/contracten" element={<ContractsPage />} />
+          <Route path="/contracten/nieuw" element={<ContractUploadPage />} />
           <Route path="/contracten/:id" element={<ContractDetailPage />} />
           <Route path="/chat" element={<ChatPage />} />
         </Route>

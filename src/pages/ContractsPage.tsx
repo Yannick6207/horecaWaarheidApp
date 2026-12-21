@@ -40,6 +40,11 @@ export function ContractsPage() {
     <main className="content">
       <div className="page-header">
         <h1>Contracten</h1>
+        {load.kind === 'ready' && !load.data.limit_notice && (
+          <Link className="button button-primary" to="/contracten/nieuw">
+            Contract uploaden
+          </Link>
+        )}
       </div>
 
       {notice && (
@@ -97,12 +102,7 @@ function Contracts({ data }: { data: ContractsList }) {
       <section className="card">
         <h2>Je contracten</h2>
         {data.contracts.length === 0 ? (
-          <>
-            <p className="muted">Je hebt nog geen contracten. Upload een contract op de website om de analyse te starten.</p>
-            <button className="button button-secondary" type="button" onClick={() => void openExternal(sitePage('contracten'))}>
-              Contract uploaden op de website
-            </button>
-          </>
+          <p className="muted">Je hebt nog geen contracten. Upload een contract om de analyse te starten.</p>
         ) : (
           <ul className="list">
             {data.contracts.map((contract) => (

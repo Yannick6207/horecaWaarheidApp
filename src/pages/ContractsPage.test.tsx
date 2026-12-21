@@ -62,6 +62,7 @@ async function mount(state?: unknown) {
       <MemoryRouter initialEntries={[{ pathname: '/contracten', state }]}>
         <Routes>
           <Route path="/contracten" element={<ContractsPage />} />
+          <Route path="/contracten/nieuw" element={<p>Upload geopend</p>} />
           <Route path="/contracten/:id" element={<p>Detail geopend</p>} />
         </Routes>
       </MemoryRouter>,
@@ -142,18 +143,21 @@ describe('ContractsPage', () => {
     expect(text()).toContain('Energie is 10 dagen geleden verlopen.')
   })
 
-  it('leeg: uploaden kan via de website', async () => {
+  it('leeg: uploaden kan in de app', async () => {
     api.list.mockResolvedValueOnce(list())
     await mount()
     expect(text()).toContain('Je hebt nog geen contracten.')
-    await click(button('Contract uploaden op de website'))
-    expect(openExternal).toHaveBeenCalledWith('https://horecawaarheid.nl/contracten/')
+    expect(text()).not.toContain('op de website')
+    await click(container.querySelector<HTMLAnchorElement>('a[href="/contracten/nieuw"]')!)
+    expect(text()).toContain('Upload geopend')
+    expect(openExternal).not.toHaveBeenCalled()
   })
 
   it('limietmelding met een link naar de abonnementen', async () => {
     api.list.mockResolvedValueOnce(list({ contracts: [contract(1)], limit_notice: 'Je hebt je analyselimiet voor deze maand al bereikt.' }))
     await mount()
     expect(text()).toContain('analyselimiet')
+    expect(container.querySelector('a[href="/contracten/nieuw"]')).toBeNull()
     await click(button('Bekijk abonnementen op de website'))
     expect(openExternal).toHaveBeenCalledWith('https://horecawaarheid.nl/abonnementen/')
   })
