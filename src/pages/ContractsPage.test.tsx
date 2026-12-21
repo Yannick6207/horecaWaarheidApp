@@ -1,0 +1,176 @@
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { contractsApi, type ContractSummary, type ContractsList } from '../api/contracts'
+import { ApiError } from '../api/http'
+import { openExternal } from '../native/openExternal'
+import { ContractsPage } from './ContractsPage'
+
+vi.mock('../api/contracts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/contracts')>()),
+  contractsApi: { list: vi.fn(), detail: vi.fn(), status: vi.fn(), reanalyse: vi.fn(), remove: vi.fn() },
+}))
+vi.mock('../native/openExternal', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../native/openExternal')>()),
+  openExternal: vi.fn(),
+}))
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const api = vi.mocked(contractsApi)
+
+function contract(id: number, extra: Partial<ContractSummary> = {}): ContractSummary {
+  return {
+    id,
+    name: `Contract ${id}`,
+    type: 'Huur',
+    status: 'Actief',
+    status_key: 'actief',
+    risk: 'Gemiddeld',
+    risk_key: 'middel',
+    end_date: '2027-01-20',
+    days_until_end: 30,
+    score: 72,
+    analysis_status: 'completed',
+    created_at: '2026-12-01T10:00:00+00:00',
+    ...extra,
+  }
+}
+
+function list(extra: Partial<ContractsList> = {}): ContractsList {
+  return { contracts: [], expiry_alerts: [], can_reanalyse: true, limit_notice: '', subscription: null, ...extra }
+}
+
+let container: HTMLDivElement
+let root: Root
+
+const text = () => (container.textContent ?? '').replace(/\s/g, ' ')
+
+async function flush() {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0))
+  })
+}
+
+async function mount(state?: unknown) {
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={[{ pathname: '/contracten', state }]}>
+        <Routes>
+          <Route path="/contracten" element={<ContractsPage />} />
+          <Route path="/contracten/:id" element={<p>Detail geopend</p>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  })
+  await flush()
+}
+
+function button(label: string): HTMLButtonElement {
+  const found = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes(label))
+  if (!found) throw new Error(`Knop "${label}" ontbreekt in: ${container.textContent}`)
+  return found
+}
+
+async function click(el: HTMLElement) {
+  await act(async () => {
+    el.click()
+  })
+  await flush()
+}
+
+beforeEach(() => {
+  api.list.mockReset()
+  vi.mocked(openExternal).mockReset().mockResolvedValue(undefined)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
+
+describe('ContractsPage', () => {
+  it('laadstatus, daarna de lijst met status, risico en analysestatus', async () => {
+    let resolve!: (v: ContractsList) => void
+    api.list.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    await mount()
+    expect(text()).toContain('Contracten laden')
+
+    await act(async () =>
+      resolve(
+        list({
+          contracts: [
+            contract(1, { name: 'Huur pand' }),
+            contract(2, { name: 'Energie', type: 'Energie', status: 'Verlopen', status_key: 'verlopen', risk_key: '', end_date: null, analysis_status: 'missing' }),
+          ],
+        }),
+      ),
+    )
+    await flush()
+
+    expect(text()).toContain('Huur pand')
+    expect(text()).toContain('Huur · 20 januari 2027')
+    expect(text()).toContain('Risico: Gemiddeld')
+    expect(text()).toContain('Energie · Doorlopend · Niet geanalyseerd')
+    expect(text()).toContain('Risico: Niet beschikbaar')
+    expect(container.querySelector('.badge.tone-red')?.textContent).toBe('Verlopen')
+  })
+
+  it('een contract openen gaat naar het detail', async () => {
+    api.list.mockResolvedValueOnce(list({ contracts: [contract(7, { name: 'Huur pand' })] }))
+    await mount()
+    await click(container.querySelector<HTMLAnchorElement>('a[href="/contracten/7"]')!)
+    expect(text()).toContain('Detail geopend')
+  })
+
+  it('verloopwaarschuwingen voor bijna verlopen en verlopen contracten', async () => {
+    api.list.mockResolvedValueOnce(
+      list({
+        contracts: [contract(1), contract(2)],
+        expiry_alerts: [
+          { id: 1, name: 'Huur pand', days: 30 },
+          { id: 2, name: 'Energie', days: -10 },
+        ],
+      }),
+    )
+    await mount()
+    expect(text()).toContain('Huur pand loopt over 30 dagen af.')
+    expect(text()).toContain('Energie is 10 dagen geleden verlopen.')
+  })
+
+  it('leeg: uploaden kan via de website', async () => {
+    api.list.mockResolvedValueOnce(list())
+    await mount()
+    expect(text()).toContain('Je hebt nog geen contracten.')
+    await click(button('Contract uploaden op de website'))
+    expect(openExternal).toHaveBeenCalledWith('https://horecawaarheid.nl/contracten/')
+  })
+
+  it('limietmelding met een link naar de abonnementen', async () => {
+    api.list.mockResolvedValueOnce(list({ contracts: [contract(1)], limit_notice: 'Je hebt je analyselimiet voor deze maand al bereikt.' }))
+    await mount()
+    expect(text()).toContain('analyselimiet')
+    await click(button('Bekijk abonnementen op de website'))
+    expect(openExternal).toHaveBeenCalledWith('https://horecawaarheid.nl/abonnementen/')
+  })
+
+  it('melding na verwijderen (via de navigatiestate)', async () => {
+    api.list.mockResolvedValueOnce(list())
+    await mount({ notice: 'Contract is verwijderd.' })
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('Contract is verwijderd.')
+  })
+
+  it('foutstatus met opnieuw proberen', async () => {
+    api.list.mockRejectedValueOnce(new ApiError(0, 'network_error', 'Geen verbinding met de server.'))
+    await mount()
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Geen verbinding')
+
+    api.list.mockResolvedValueOnce(list({ contracts: [contract(1, { name: 'Huur pand' })] }))
+    await click(button('Opnieuw proberen'))
+    expect(text()).toContain('Huur pand')
+  })
+})
