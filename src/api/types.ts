@@ -7,6 +7,7 @@
  * - includes/api/api-routes-dashboard.php  (dashboard)
  * - includes/api/api-tokens.php            (tokenpaar, user-payload, tokenfouten)
  * - includes/api/api-auth.php              (Bearer-authenticatie, 401/403)
+ * - includes/api/api-routes-account.php    (registreren, account verwijderen)
  */
 
 // ---------------------------------------------------------------------------
@@ -25,6 +26,14 @@ export interface WpErrorResponse {
     restart_login?: boolean
     /** Alleen bij validatiefouten (bijv. /auth/register): melding per veld. */
     fields?: Record<string, string>
+    /** Alleen bij 400 hw_account_delete_2fa_required: meesturen met de code. */
+    challenge_token?: string
+    /** Alleen bij 2FA-fouten van /account/delete: true = nieuwe code aanvragen. */
+    restart_two_factor?: boolean
+    /** Alleen bij 409 hw_account_delete_minimum_term_active: zelfde velden als de preview. */
+    blocked_reason?: string
+    blocked_until?: string
+    minimum_term?: MinimumTerm | null
     [key: string]: unknown
   }
 }
@@ -53,6 +62,14 @@ export type ApiErrorCode =
   | 'hw_api_token_store_failed' // 500
   // /dashboard
   | 'hw_api_entry_not_found' // 404
+  // /account/delete (zie docs/API-ACCOUNT.md)
+  | 'hw_account_delete_2fa_required' // 400, code gemaild, met data.challenge_token
+  | 'hw_account_delete_admin_forbidden' // 400
+  | 'hw_account_delete_confirm_mismatch' // 400
+  | 'hw_account_delete_invalid_password' // 403
+  | 'hw_account_delete_minimum_term_active' // 409, met blocked_reason, blocked_until, minimum_term
+  | 'hw_account_delete_billing_failed' // 503
+  | 'hw_account_delete_failed' // 500
   // overig (bijv. WordPress-validatie: rest_missing_callback_param)
   | (string & {})
 
@@ -153,6 +170,38 @@ export interface LogoutResponse {
 /** GET /me */
 export interface MeResponse extends ApiUser {
   subscription: Subscription | null
+}
+
+// ---------------------------------------------------------------------------
+// Account verwijderen
+// ---------------------------------------------------------------------------
+
+/** Lopende minimumtermijn (hw_subscription_row_minimum_term). Datums als YYYY-MM-DD. */
+export interface MinimumTerm {
+  ends_at: string
+  remaining_payments: number
+  amount_cents: number
+  currency: string
+  next_payment_at: string | null
+  /** true als de klant al heeft opgezegd: het abonnement stopt op ends_at. */
+  cancellation_requested: boolean
+}
+
+export type DeleteBlockedReason = 'admin' | 'minimum_term_active' | (string & {})
+
+/** GET /account/delete-preview */
+export interface DeletePreviewResponse {
+  can_delete: boolean
+  blocked_reason: DeleteBlockedReason | null
+  /** Bij minimum_term_active: einddatum (YYYY-MM-DD). */
+  blocked_until: string | null
+  two_factor_required: boolean
+  minimum_term: MinimumTerm | null
+}
+
+/** POST /account/delete (200) */
+export interface DeleteAccountResponse {
+  status: 'deleted'
 }
 
 // ---------------------------------------------------------------------------

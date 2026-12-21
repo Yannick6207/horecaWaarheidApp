@@ -6,7 +6,7 @@
 import { maskTokens } from '../auth/redact'
 import { resolveApiBaseUrl } from '../config'
 import { getPlatform } from '../platform'
-import type { WpErrorResponse } from './types'
+import type { MinimumTerm, WpErrorResponse } from './types'
 
 /**
  * Basis-URL uit VITE_API_BASE_URL (zie src/config.ts).
@@ -26,13 +26,14 @@ export class ApiError extends Error {
   readonly restartLogin?: boolean
   /** Alleen bij validatiefouten: melding per veld. */
   readonly fields?: Record<string, string>
+  /** Alleen bij 400 hw_account_delete_2fa_required: meesturen met de code. */
+  readonly challengeToken?: string
+  /** Alleen bij 2FA-fouten van /account/delete: true = nieuwe code aanvragen. */
+  readonly restartTwoFactor?: boolean
+  /** Alleen bij 409 hw_account_delete_minimum_term_active. */
+  readonly deleteBlock?: DeleteBlock
 
-  constructor(
-    status: number,
-    code: string,
-    message: string,
-    extra: { retryAfter?: number; restartLogin?: boolean; fields?: Record<string, string> } = {},
-  ) {
+  constructor(status: number, code: string, message: string, extra: ApiErrorExtra = {}) {
     // Voor de zekerheid: een token mag nooit via een foutmelding uitlekken.
     super(maskTokens(message))
     this.name = 'ApiError'
@@ -41,7 +42,27 @@ export class ApiError extends Error {
     this.retryAfter = extra.retryAfter
     this.restartLogin = extra.restartLogin
     this.fields = extra.fields
+    this.challengeToken = extra.challengeToken
+    this.restartTwoFactor = extra.restartTwoFactor
+    this.deleteBlock = extra.deleteBlock
   }
+}
+
+/** Waarom het account nu niet verwijderd kan worden (409 van /account/delete). */
+export interface DeleteBlock {
+  reason: string
+  /** YYYY-MM-DD */
+  until: string | null
+  minimumTerm: MinimumTerm | null
+}
+
+export interface ApiErrorExtra {
+  retryAfter?: number
+  restartLogin?: boolean
+  fields?: Record<string, string>
+  challengeToken?: string
+  restartTwoFactor?: boolean
+  deleteBlock?: DeleteBlock
 }
 
 export function isApiError(error: unknown): error is ApiError {
@@ -124,8 +145,36 @@ function toApiError(response: Response, data: unknown): ApiError {
 
   const restartLogin = typeof body?.data?.restart_login === 'boolean' ? body.data.restart_login : undefined
   const fields = parseFields(body?.data?.fields)
+  const challengeToken = typeof body?.data?.challenge_token === 'string' && body.data.challenge_token ? body.data.challenge_token : undefined
+  const restartTwoFactor = typeof body?.data?.restart_two_factor === 'boolean' ? body.data.restart_two_factor : undefined
+  const deleteBlock = parseDeleteBlock(body?.data)
 
-  return new ApiError(status, code, message, { retryAfter, restartLogin, fields })
+  return new ApiError(status, code, message, { retryAfter, restartLogin, fields, challengeToken, restartTwoFactor, deleteBlock })
+}
+
+/** blocked_reason, blocked_until en minimum_term uit data (409 van /account/delete). */
+function parseDeleteBlock(data: WpErrorResponse['data']): DeleteBlock | undefined {
+  if (typeof data?.blocked_reason !== 'string' || !data.blocked_reason) return undefined
+  return {
+    reason: data.blocked_reason,
+    until: typeof data.blocked_until === 'string' ? data.blocked_until : null,
+    minimumTerm: parseMinimumTerm(data.minimum_term),
+  }
+}
+
+/** Een minimum_term-object, of null als het er niet (goed) in staat. */
+export function parseMinimumTerm(raw: unknown): MinimumTerm | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const term = raw as Record<string, unknown>
+  if (typeof term.ends_at !== 'string') return null
+  return {
+    ends_at: term.ends_at,
+    remaining_payments: typeof term.remaining_payments === 'number' ? term.remaining_payments : 0,
+    amount_cents: typeof term.amount_cents === 'number' ? term.amount_cents : 0,
+    currency: typeof term.currency === 'string' ? term.currency : 'EUR',
+    next_payment_at: typeof term.next_payment_at === 'string' ? term.next_payment_at : null,
+    cancellation_requested: term.cancellation_requested === true,
+  }
 }
 
 /** Alleen string-meldingen overnemen; tokens maskeren voor de zekerheid. */

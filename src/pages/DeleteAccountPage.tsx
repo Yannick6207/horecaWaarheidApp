@@ -39,7 +39,7 @@ export function DeleteAccountPage() {
 
     setSubmitting(true)
     try {
-      await deleteAccount(password, confirmEmail.trim())
+      await deleteAccount({ password, confirmEmail: confirmEmail.trim() })
       // Eerst naar de (onbeveiligde) bevestiging, dan de lokale tokens wissen.
       navigate('/account-verwijderd', { replace: true })
       await endLocalSession()

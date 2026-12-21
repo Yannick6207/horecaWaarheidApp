@@ -2,7 +2,8 @@
  * Account aanmaken en verwijderen. Endpoints: zie docs/API-ACCOUNT.md.
  */
 import { apiRequest } from './client'
-import { parse, send } from './http'
+import { parse, parseMinimumTerm, send } from './http'
+import type { DeleteAccountResponse, DeletePreviewResponse } from './types'
 import { deviceName } from '../platform'
 
 export interface RegisterInput {
@@ -38,14 +39,44 @@ export async function register(input: RegisterInput): Promise<RegisterResponse> 
 }
 
 /**
- * POST /account/delete met wachtwoord en e-mailadres ter bevestiging.
- * Bij succes heeft de server alle sessies ingetrokken; de aanroeper wist de lokale tokens.
+ * GET /account/delete-preview: mag het account nu verwijderd worden, en is er
+ * een 2FA-code nodig? Ontbrekende velden (oudere server) krijgen een veilige standaard.
  */
-export async function deleteAccount(password: string, confirmEmail: string): Promise<void> {
-  await apiRequest<{ status: 'deleted' }>('/account/delete', {
-    method: 'POST',
-    body: { password, confirm_email: confirmEmail },
-  })
+export async function getDeletePreview(signal?: AbortSignal): Promise<DeletePreviewResponse> {
+  const data = await apiRequest<Partial<DeletePreviewResponse> | null>('/account/delete-preview', { signal })
+  return {
+    can_delete: data?.can_delete !== false,
+    blocked_reason: typeof data?.blocked_reason === 'string' ? data.blocked_reason : null,
+    blocked_until: typeof data?.blocked_until === 'string' ? data.blocked_until : null,
+    two_factor_required: data?.two_factor_required === true,
+    minimum_term: parseMinimumTerm(data?.minimum_term),
+  }
+}
+
+export interface DeleteAccountInput {
+  password: string
+  confirmEmail: string
+  /** Tweede stap bij 2FA: uit ApiError.challengeToken van de eerste aanroep. */
+  challengeToken?: string
+  /** Tweede stap bij 2FA: de 6-cijferige code uit de mail. */
+  code?: string
+}
+
+/**
+ * POST /account/delete met wachtwoord en e-mailadres ter bevestiging.
+ *
+ * Met 2FA geeft de eerste aanroep (zonder challengeToken en code) een ApiError
+ * hw_account_delete_2fa_required met challengeToken; stuur daarna alles opnieuw,
+ * met challengeToken en code. Bij succes heeft de server alle sessies
+ * ingetrokken; de aanroeper wist de lokale tokens.
+ */
+export async function deleteAccount(input: DeleteAccountInput): Promise<void> {
+  const body: Record<string, string> = { password: input.password, confirm_email: input.confirmEmail }
+  if (input.challengeToken && input.code) {
+    body.challenge_token = input.challengeToken
+    body.code = input.code
+  }
+  await apiRequest<DeleteAccountResponse>('/account/delete', { method: 'POST', body })
 }
 
 /** Dezelfde wachtwoordeisen als de website (hw_password_criteria). */
