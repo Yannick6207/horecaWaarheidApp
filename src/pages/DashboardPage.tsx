@@ -125,10 +125,10 @@ function Dashboard({
       {!data.has_data ? (
         <section className="card">
           <h2>Nog geen cijfers</h2>
-          <p className="muted">
-            Je hebt nog geen financiële gegevens ingevoerd. Voer je weekcijfers in via de website om hier je
-            overzicht te zien.
-          </p>
+          <p className="muted">Je hebt nog geen financiële gegevens ingevoerd. Voer je omzet en kosten in om hier je overzicht te zien.</p>
+          <Link className="button button-primary" to="/invoer">
+            Cijfers invoeren
+          </Link>
         </section>
       ) : (
         <>

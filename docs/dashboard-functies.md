@@ -39,7 +39,7 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 | # | Functie | Huidige aanroep | Bearer-endpoint? |
 |---|---|---|---|
 | 1 | Dashboard (KPI's, trends, waarschuwingen) | shortcode (GET) | **Ja**: `GET /dashboard` |
-| 2 | Financiële invoer | formulier-post + nonce | Nee |
+| 2 | Financiële invoer | formulier-post + nonce | **Ja** (sinds stap 2 van fase 2): `/financial`, `/financial/preview`, `/financial/entries` |
 | 3 | Contracten: overzicht en detail/analyse | shortcode (GET) | Nee |
 | 4 | Contract uploaden + AI-analyse | `wp_ajax_hw_contract_upload` + nonce (fallback: formulier-post) | Nee |
 | 5 | Analysestatus, herstel na onderbroken upload | `wp_ajax_*` + nonce | Nee |
@@ -88,7 +88,11 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Uit:** succes- of foutmelding per veld, `duplicate_prompt` als er al een dagregistratie bestaat, de bijgewerkte lijst met registraties. Bij opslaan worden ook adviezen aangemaakt en eventueel een KPI-waarschuwingsmail verstuurd (afhankelijk van het abonnement).
 - **Abonnement:** zonder feature `financial_input` mag alleen dagomzet worden ingevoerd en worden kosten op 0 gezet.
 - **Aanroep nu:** formulier-post naar de pagina, nonce `hw_save_financial` (`hw_financial_nonce`).
-- **Bearer-endpoint:** nee.
+- **Bearer-endpoint:** **ja**, alleen Bearer (`includes/api/api-routes-financial.php`):
+  - `GET /financial`: dag- en weekregistraties en `can_use_weekly`
+  - `POST /financial/preview`: liveberekening zonder opslaan
+  - `POST /financial/entries`: opslaan. 201 bij een nieuwe invoer en 200 bij een bijgewerkte, 409 `hw_financial_duplicate` met `existing` en `actions`, en `duplicate_action=add|replace|delete`.
+- **In de app:** `src/api/financial.ts` en `src/pages/FinancialPage.tsx` (route `/invoer`). Test: `tests/api-financial-smoke.php`.
 
 ## 3. Contracten: overzicht en detail
 
@@ -307,12 +311,13 @@ Alle endpoints onder `/horecawaarheid/v1/`, met `hw_api_require_bearer_user`, ei
 - `GET /chat/session/messages?session_id=`
 - `GET /chat/tickets/{id}/messages`, `POST /chat/tickets/{id}/messages`
 
-**Financiële invoer:**
-- `GET /financial/entries`: dag- en weekregistraties, zoals de lijst in `invoer.php`
-- `GET /financial/entries/{id}`: één invoer met waarden
-- `POST /financial/entries`: opslaan via `hw_validate_financial_submission` + `hw_save_financial_entry`, inclusief `duplicate_action`. Antwoordt met 409 en `duplicate_prompt` als er al een registratie is.
-- `DELETE /financial/daily/{date}`: dagregistratie verwijderen (dezelfde code als `duplicate_action=delete`)
-- `POST /financial/preview`: liveberekening via `hw_calculate_financial_values()`, zonder opslaan. Zo hoeft de app de formules niet te dupliceren.
+**Financiële invoer: klaar.** Test: `tests/api-financial-smoke.php`; scherm: `src/pages/FinancialPage.tsx`. Afwijkend van het plan hieronder:
+- `GET /financial` in plaats van `GET /financial/entries`. `GET /financial/entries/{id}` is er niet: de lijst bevat al alle waarden.
+- Geen `DELETE /financial/daily/{date}`. Verwijderen gaat via `POST /financial/entries` met `duplicate_action=delete`, want de CORS-regels van de API staan alleen GET en POST toe.
+- `POST /financial/preview` rekent via `hw_calculate_financial_values()` (zie open vraag 4).
+
+Oorspronkelijk plan:
+- ~~`GET /financial/entries`~~, ~~`GET /financial/entries/{id}`~~, `POST /financial/entries`, ~~`DELETE /financial/daily/{date}`~~, `POST /financial/preview`
 
 **Contracten:**
 - `GET /contracts`: lijst + verloopwaarschuwingen + verbruik

@@ -32,6 +32,8 @@ export class ApiError extends Error {
   readonly restartTwoFactor?: boolean
   /** Alleen bij 409 hw_account_delete_minimum_term_active. */
   readonly deleteBlock?: DeleteBlock
+  /** De ruwe data van de WP-fout (bijv. existing en actions bij 409 hw_financial_duplicate). Niet tonen. */
+  readonly details?: Record<string, unknown>
 
   constructor(status: number, code: string, message: string, extra: ApiErrorExtra = {}) {
     // Voor de zekerheid: een token mag nooit via een foutmelding uitlekken.
@@ -45,6 +47,7 @@ export class ApiError extends Error {
     this.challengeToken = extra.challengeToken
     this.restartTwoFactor = extra.restartTwoFactor
     this.deleteBlock = extra.deleteBlock
+    this.details = extra.details
   }
 }
 
@@ -63,6 +66,7 @@ export interface ApiErrorExtra {
   challengeToken?: string
   restartTwoFactor?: boolean
   deleteBlock?: DeleteBlock
+  details?: Record<string, unknown>
 }
 
 export function isApiError(error: unknown): error is ApiError {
@@ -149,7 +153,9 @@ function toApiError(response: Response, data: unknown): ApiError {
   const restartTwoFactor = typeof body?.data?.restart_two_factor === 'boolean' ? body.data.restart_two_factor : undefined
   const deleteBlock = parseDeleteBlock(body?.data)
 
-  return new ApiError(status, code, message, { retryAfter, restartLogin, fields, challengeToken, restartTwoFactor, deleteBlock })
+  const details = body?.data && typeof body.data === 'object' ? (body.data as Record<string, unknown>) : undefined
+
+  return new ApiError(status, code, message, { retryAfter, restartLogin, fields, challengeToken, restartTwoFactor, deleteBlock, details })
 }
 
 /** blocked_reason, blocked_until en minimum_term uit data (409 van /account/delete). */

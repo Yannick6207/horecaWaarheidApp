@@ -6,6 +6,7 @@ import { AccountDeletedPage } from './pages/AccountDeletedPage'
 import { ChatPage } from './pages/ChatPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { DeleteAccountPage } from './pages/DeleteAccountPage'
+import { FinancialPage } from './pages/FinancialPage'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { TwoFactorPage } from './pages/TwoFactorPage'
@@ -21,6 +22,7 @@ export default function App() {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/invoer" element={<FinancialPage />} />
           <Route path="/chat" element={<ChatPage />} />
         </Route>
         <Route path="/account-verwijderen" element={<DeleteAccountPage />} />
