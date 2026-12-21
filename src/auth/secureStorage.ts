@@ -98,6 +98,20 @@ type SecureStoragePluginApi = Pick<
 >
 
 /**
+ * Een Capacitor-plugin is een Proxy die op elke eigenschap een functie geeft, ook
+ * op `then`. Geef je hem terug uit een async functie, dan ziet `await` hem als
+ * promise en wacht eeuwig (de app bleef zo hangen op "Sessie herstellen…").
+ * Daarom geeft de loader alleen dit gewone object terug, zonder `then`.
+ */
+export function wrapSecureStoragePlugin(plugin: SecureStoragePluginApi): SecureStoragePluginApi {
+  return {
+    get: (options) => plugin.get(options),
+    set: (options) => plugin.set(options),
+    remove: (options) => plugin.remove(options),
+  }
+}
+
+/**
  * iOS: Keychain (niet naar iCloud gesynchroniseerd, leesbaar na de eerste ontgrendeling).
  * Android: AES-sleutel in de AndroidKeyStore; de versleutelde waarde staat in
  * SharedPreferences (cap_sec.xml, uitgesloten van Auto Backup, zie fase 2).
@@ -109,7 +123,7 @@ type SecureStoragePluginApi = Pick<
  */
 export function createCapacitorAdapter(
   load: () => Promise<SecureStoragePluginApi> = async () =>
-    (await import('capacitor-secure-storage-plugin')).SecureStoragePlugin,
+    wrapSecureStoragePlugin((await import('capacitor-secure-storage-plugin')).SecureStoragePlugin),
 ): SecureStorage {
   return {
     async getRefreshToken() {

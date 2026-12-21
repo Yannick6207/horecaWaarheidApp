@@ -25,3 +25,21 @@ export function formatWait(seconds: number): string {
   const min = `${minutes} ${minutes === 1 ? 'minuut' : 'minuten'}`
   return rest === 0 ? min : `${min} en ${sec}`
 }
+
+const longDate = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })
+
+/** "2027-09-30" -> "30 september 2027". Als lokale datum, zodat de tijdzone geen dag verschuift. */
+export function formatDay(ymd: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd)
+  if (!match) return ymd
+  return longDate.format(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+}
+
+/** Bedrag in centen, bijv. 4900 -> "€ 49,00". */
+export function formatCents(cents: number, currency = 'EUR'): string {
+  try {
+    return new Intl.NumberFormat('nl-NL', { style: 'currency', currency }).format(cents / 100)
+  } catch {
+    return euro.format(cents / 100)
+  }
+}

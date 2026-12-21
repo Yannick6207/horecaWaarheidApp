@@ -28,29 +28,30 @@ Openbaar (`permission_callback => '__return_true'`). Doet hetzelfde als `hw_regi
 `bedrijfsnaam` stuurt de app **niet** mee. De server haalt die uit de KvK, net als op de site.
 `password_confirm` controleert de app zelf; de server hoeft dat niet te doen.
 
-### Verwerking (hergebruik bestaande functies)
+### Verwerking
 
-1. Rate limit: `hw_frontend_registration_rate_limit_allowed($kvk, $email)`. Is de limiet bereikt, antwoord dan met **429**.
-2. Valideer precies zoals `hw_register_shortcode()`:
-   - `kvk_nummer`: aanwezig en geldig (`hw_is_valid_kvk_number`). Daarna `hw_lookup_horeca_kvk_company()`; bij een WP_Error, of als er geen bedrijfsnaam terugkomt, wordt dat een fout op `kvk_nummer`.
-   - `contactpersoon` is niet leeg.
-   - `email` is geldig (`is_email`) en bestaat nog niet (`email_exists`).
-   - `password` voldoet aan `hw_validate_password_criteria()`.
+1. Rate limiting, in deze volgorde:
+   - een eigen limiet per IP voor de app (`hw_api_client_ip`, standaard 10 pogingen per 15 minuten, filter `hw_api_register_rate_limit`). Elke poging telt, ook een geslaagde;
+   - daarna dezelfde limiet als de website: `hw_frontend_registration_rate_limit_allowed($kvk, $email)`.
+
+   Bij een blokkade: **429**.
+2. Validatie met `hw_validate_company_registration()`. Die functie gebruikt de website ook, dus de regels zijn altijd gelijk:
+   - `kvk_nummer`: aanwezig, 8 cijfers, en bij de KvK een horecabedrijf met een bedrijfsnaam;
+   - `contactpersoon` is niet leeg;
+   - `email` is geldig;
+   - `password` voldoet aan `hw_validate_password_criteria()`;
    - `accepted_terms === true`.
-3. Geen fouten? Dan `hw_company_registration_verification_decision()` en `hw_create_pending_company_registration()`. Daarmee gaat de verificatiemail weg, net als op de site.
-
-**Advies:** haal de validatie uit stap 2 uit de shortcode, naar een gedeelde functie
-(bijv. `hw_validate_company_registration(array $values, $password, $accepted_terms): array{errors, kvk_company, values}`).
-Dan gebruiken de website en de API altijd exact dezelfde regels.
+3. **Bestaand e-mailadres:** dit is géén veldfout. Zijn de andere velden goed, dan krijgt de app hetzelfde 201-antwoord als bij een nieuwe aanvraag. De eigenaar van het account krijgt een mail "Je hebt al een account", maximaal één per uur per adres. De website doet nu precies hetzelfde. Zo verraadt geen van beide of een adres bekend is.
+4. Geen fouten? Dan `hw_company_registration_verification_decision()` en `hw_create_pending_company_registration()`. Het account krijgt de rol `subscriber` en wacht op verificatie. De verificatiemail gaat weg, net als op de site.
 
 ### Responses
 
-**201 Created**: account aangemaakt, wacht op e-mailverificatie. Er komen **geen tokens** mee: inloggen kan pas na de verificatie.
+**201 Created**: aanvraag ontvangen. Dit is ook het antwoord bij een bestaand e-mailadres. Er komen **geen tokens** mee: inloggen kan pas na de verificatie.
 ```json
 { "status": "verification_pending", "message": "Je aanvraag is ontvangen. Open de link in de verificatiemail om je registratie af te ronden." }
 ```
 
-**400**: validatiefouten, per veld. De app toont `data.fields` bij het juiste veld.
+**400** `hw_register_invalid`: validatiefouten per veld in `data.fields`.
 ```json
 {
   "code": "hw_register_invalid",
@@ -59,41 +60,98 @@ Dan gebruiken de website en de API altijd exact dezelfde regels.
     "status": 400,
     "fields": {
       "kvk_nummer": "Vul een geldig KVK-nummer van 8 cijfers in.",
-      "email": "Er bestaat al een account met dit e-mailadres."
+      "password": "Je wachtwoord voldoet nog niet aan alle eisen."
     }
   }
 }
 ```
-Gebruik als veldnamen `kvk_nummer`, `contactpersoon`, `email`, `telefoon`, `plaats`, `password` en `accepted_terms`. Fouten die niet bij één veld horen, komen in `message` (zonder `fields`).
+Mogelijke veldnamen: `kvk_nummer`, `contactpersoon`, `email`, `password` en `accepted_terms`. Fouten die niet bij één veld horen (bijvoorbeeld "Voor dit bedrijf zijn recent al meerdere verificatieaanvragen gedaan"), komen ook als 400 `hw_register_invalid`, maar alleen met een `message` en zonder `fields`.
 
-**429**: te veel pogingen. Zet `Retry-After` **en** `data.retry_after` (seconden). De app kan de header niet lezen, omdat `Access-Control-Expose-Headers` hem niet bevat; daarom ook in de body.
+**429** `hw_api_rate_limited`: met `Retry-After`-header **en** `data.retry_after` (seconden). De app kan de header niet lezen, omdat `Access-Control-Expose-Headers` hem niet bevat; daarom staat de waarde ook in de body.
 ```json
 { "code": "hw_api_rate_limited", "message": "Te veel registratiepogingen. Wacht 15 minuten en probeer het opnieuw.", "data": { "status": 429, "retry_after": 900 } }
 ```
 
-**503**: KvK-koppeling of mail tijdelijk niet beschikbaar: `{ "code": "hw_register_unavailable", ... }`.
-
-**Let op:** "Er bestaat al een account met dit e-mailadres" verraadt of een e-mailadres bekend is. De website doet dat nu ook. Wil je dat niet, geef dan in beide gevallen 201 en stuur de bestaande gebruiker een mail. De app hoeft daarvoor niet te veranderen.
+**503** `hw_register_unavailable`: de KvK-koppeling is niet bereikbaar of de verificatiemail kon niet worden verstuurd. Er is dan geen account aangemaakt.
 
 ---
 
-## 2. `POST /horecawaarheid/v1/account/delete`
+## 2. `GET /horecawaarheid/v1/account/delete-preview`
 
-Alleen met een geldig Bearer access token (`permission_callback => 'hw_api_require_bearer_user'`, net als `/auth/logout`).
+Alleen met een geldig Bearer access token (`hw_api_require_bearer_user`). Roep dit aan voordat je het verwijderscherm toont.
+
+### Response 200
+Kan verwijderen:
+```json
+{
+  "can_delete": true,
+  "blocked_reason": null,
+  "blocked_until": null,
+  "two_factor_required": true,
+  "minimum_term": null
+}
+```
+
+Geblokkeerd door een lopende minimumtermijn:
+```json
+{
+  "can_delete": false,
+  "blocked_reason": "minimum_term_active",
+  "blocked_until": "2027-09-30",
+  "two_factor_required": false,
+  "minimum_term": {
+    "ends_at": "2027-09-30",
+    "remaining_payments": 9,
+    "amount_cents": 4900,
+    "currency": "EUR",
+    "next_payment_at": "2027-01-01",
+    "cancellation_requested": false
+  }
+}
+```
+
+| Veld | Betekenis |
+|---|---|
+| `can_delete` | `false` als verwijderen nu niet kan; toon dan geen verwijderformulier. |
+| `blocked_reason` | `null`, `"admin"` (beheerdersaccount) of `"minimum_term_active"` (lopende minimumtermijn). |
+| `blocked_until` | Bij `minimum_term_active`: de datum (`YYYY-MM-DD`) waarop de minimumtermijn eindigt. Anders `null`. |
+| `two_factor_required` | `true` als de gebruiker 2FA aan heeft. Het verwijderen vraagt dan ook een code (zie hieronder). |
+| `minimum_term` | Bij `minimum_term_active`: de lopende termijn. `ends_at` en `next_payment_at` zijn datums (`YYYY-MM-DD`), `amount_cents` is het bedrag per termijn en `cancellation_requested` is `true` als de klant al heeft opgezegd. Anders `null`. |
+
+**Minimumtermijn:** zolang die loopt, kan het account niet worden verwijderd, niet in de app en niet op de website. Toon in plaats van het formulier een melding, bijvoorbeeld:
+- nog niet opgezegd: "Je abonnement heeft een minimumtermijn tot 30-09-2027. Tot die datum kun je je account niet verwijderen. Je kunt wel opzeggen, dan stopt het abonnement aan het einde van de termijn.";
+- al opgezegd (`cancellation_requested: true`): "Je hebt je abonnement opgezegd. Het stopt op 30-09-2027. Daarna kun je je account verwijderen."
+
+Alleen een beheerder kan zo'n account in wp-admin verwijderen. wp-admin toont dan een waarschuwing; het Mollie-abonnement wordt direct geannuleerd.
+
+---
+
+## 3. `POST /horecawaarheid/v1/account/delete`
+
+Alleen met een geldig Bearer access token (`permission_callback => 'hw_api_require_bearer_user'`). Een websitecookie is niet genoeg.
 
 ### Request (JSON)
 
 | Veld | Type | Verplicht | Opmerking |
 |---|---|---|---|
 | `password` | string | ja | Opnieuw bevestigen. Een gestolen access token mag niet genoeg zijn om een account te verwijderen. |
-| `confirm_email` | string | ja | Hoofdletterongevoelig gelijk aan `user_email`, net als op de site |
+| `confirm_email` | string | ja | Hoofdletterongevoelig gelijk aan `user_email`, net als op de site. |
+| `challenge_token` | string | bij 2FA, tweede stap | Uit `data.challenge_token` van het antwoord `hw_account_delete_2fa_required`. |
+| `code` | string | bij 2FA, tweede stap | De 6-cijferige code uit de mail. |
 
 ### Verwerking
 
-1. Rate limit: gebruik de login-limiter op het e-mailadres van de gebruiker (`hw_api_login_retry_after()`). Een fout wachtwoord telt als mislukte poging.
-2. `wp_check_password($password, $user->user_pass, $user->ID)` moet slagen.
-3. `strtolower($confirm_email) === strtolower($user->user_email)`.
-4. `hw_delete_user_platform_data($user_id)`. Die roept `wp_delete_user()` aan, en via de bestaande hook `deleted_user` → `hw_api_revoke_all_user_tokens` worden **alle** app-sessies ingetrokken.
+1. Beheerders (`manage_options`) worden geweigerd. Loopt er een minimumtermijn, dan volgt 409 `hw_account_delete_minimum_term_active`. Dat gebeurt vóór het wachtwoord en de 2FA: er wordt geen code gemaild en er telt geen mislukte poging.
+2. Rate limit: de login-limiter op het e-mailadres van de gebruiker (`hw_api_login_retry_after()`). Een fout wachtwoord, een fout e-mailadres en een foute 2FA-code tellen elk als mislukte poging. Na 5 fouten in 15 minuten volgt 429.
+3. `wp_check_password()` en de controle van `confirm_email`.
+4. **2FA** (alleen als de gebruiker 2FA aan heeft):
+   - zonder `challenge_token` en `code` mailt de server een code en antwoordt met 400 `hw_account_delete_2fa_required`;
+   - stuur daarna hetzelfde verzoek opnieuw, mét `challenge_token` en `code`. Stuur `password` en `confirm_email` ook weer mee.
+
+   Een code voor inloggen werkt hier niet, en andersom. De code is 10 minuten geldig, en na 5 foute codes vervalt hij.
+5. `hw_delete_user_platform_data($user_id)`, net als op de website:
+   - eerst Mollie (`hw_prepare_user_billing_for_deletion()`): alle abonnementen en add-ons worden geannuleerd en het klantobject bij Mollie wordt verwijderd. Lukt een van deze stappen niet, dan wordt er **niets** verwijderd (503);
+   - daarna worden het account en de bijbehorende data verwijderd. Alle rijen van de gebruiker in `{prefix}hw_api_tokens` worden verwijderd, dus elk access en refresh token van die gebruiker is direct ongeldig.
 
 ### Responses
 
@@ -101,21 +159,85 @@ Alleen met een geldig Bearer access token (`permission_callback => 'hw_api_requi
 ```json
 { "status": "deleted" }
 ```
+Er staat geen `minimum_term` meer in: een account met een lopende minimumtermijn wordt niet verwijderd (409).
+
+**400** `hw_account_delete_2fa_required`: code gemaild, nog niets verwijderd.
+```json
+{
+  "code": "hw_account_delete_2fa_required",
+  "message": "We hebben een verificatiecode naar je e-mailadres gestuurd. Vul die in om het verwijderen te bevestigen.",
+  "data": { "status": 400, "challenge_token": "Ab3...", "expires_in": 600, "delivery": "email" }
+}
+```
+
+**400** `hw_2fa_invalid`, `hw_2fa_missing`, `hw_2fa_expired`, `hw_2fa_locked` of `hw_2fa_user_missing`: de 2FA-code is fout of niet meer geldig.
+- Is `data.restart_two_factor` gelijk aan `false` (`hw_2fa_invalid`, `hw_2fa_missing`), laat de gebruiker de code dan opnieuw invullen.
+- Is het `true`, vraag dan een nieuwe code aan door het verzoek te sturen zonder `challenge_token` en `code`.
+
+Deze fouten zijn bewust 400 en geen 401. Bij een 401 ververst de app zijn token en stuurt hij het verzoek opnieuw, waardoor er een tweede code gemaild zou worden.
+
 **400** `hw_account_delete_confirm_mismatch`: het e-mailadres klopt niet.
-**403** `hw_account_delete_invalid_password`: het wachtwoord is onjuist.
+
+**400** `hw_account_delete_admin_forbidden`: een beheerdersaccount kan niet via de app worden verwijderd. Dit is bewust geen 403, omdat de app een 403 als "wachtwoord onjuist" toont.
+
 **401** `hw_api_unauthorized`: geen of een ongeldig token (de app ververst dan één keer).
-**429** `hw_api_rate_limited`: met `data.retry_after`.
+
+**403** `hw_account_delete_invalid_password`: het wachtwoord is onjuist.
+
+**409** `hw_account_delete_minimum_term_active`: er loopt een minimumtermijn, er is niets verwijderd. `data` bevat dezelfde velden als de preview. Toon `message`, of je eigen tekst met `blocked_until`.
+```json
+{
+  "code": "hw_account_delete_minimum_term_active",
+  "message": "Je abonnement heeft een minimumtermijn tot 30 september 2027. Tot die datum kun je je account niet verwijderen. Je kunt wel opzeggen, dan stopt het abonnement aan het einde van de termijn.",
+  "data": {
+    "status": 409,
+    "can_delete": false,
+    "blocked_reason": "minimum_term_active",
+    "blocked_until": "2027-09-30",
+    "minimum_term": { "ends_at": "2027-09-30", "remaining_payments": 9, "amount_cents": 4900, "currency": "EUR", "next_payment_at": "2027-01-01", "cancellation_requested": false }
+  }
+}
+```
+
+**429** `hw_api_rate_limited`: met `data.retry_after`. Komt na te veel mislukte pogingen, of als er te veel 2FA-codes zijn aangevraagd (3 per 10 minuten).
+
+**503**: nog niets verwijderd, later opnieuw proberen. Mogelijke codes:
+- `hw_account_delete_billing_failed`: Mollie kon niet worden bijgewerkt;
+- `hw_2fa_mail_failed`: de 2FA-code kon niet worden gemaild.
+
+**500** `hw_account_delete_failed`: het verwijderen zelf is mislukt.
 
 De app wist na een 200 zelf zijn lokale tokens en toont de bevestiging.
 
 ---
 
+## Hoe de app dit gebruikt
+
+Gebouwd in `src/api/account.ts`, `src/api/http.ts` en `src/pages/DeleteAccountPage.tsx`, met tests in `src/api/account.test.ts` en `src/pages/DeleteAccountPage.test.tsx`.
+
+1. **Preview.** Het verwijderscherm roept eerst `GET /account/delete-preview` aan.
+   - Is `can_delete` `false`, dan staat er geen formulier maar een melding. Bij `minimum_term_active` toont die de einddatum, de resterende termijnen en een knop om op de website op te zeggen. Bij `cancellation_requested: true` staat er wanneer het abonnement stopt.
+   - Is `two_factor_required` `true`, dan kondigt het formulier de code aan.
+   - Geeft een oudere server 404 op de preview, dan toont de app gewoon het formulier.
+2. **2FA.** Na 400 `hw_account_delete_2fa_required` vraagt het scherm de code en stuurt het `password`, `confirm_email`, `challenge_token` en `code` opnieuw mee. Een foute code (`restart_two_factor: false`) mag opnieuw; bij `restart_two_factor: true` vraagt de gebruiker een nieuwe code aan.
+3. **409.** Komt `hw_account_delete_minimum_term_active` toch terug (bijvoorbeeld omdat de preview oud was), dan schakelt het scherm naar dezelfde melding als bij de preview.
+4. **ApiError** neemt `challengeToken`, `restartTwoFactor` en `deleteBlock` (reden, einddatum, minimumtermijn) over uit `data`.
+5. **Registreren:** de melding "Er bestaat al een account met dit e-mailadres" komt niet meer. Hier hoeft niets te veranderen.
+
+---
+
 ## Testen
 
-- **CORS:** de preflight van `OPTIONS /auth/register` en `/account/delete` vanaf `https://localhost`, `capacitor://localhost`, `http://tauri.localhost` en `tauri://localhost` geeft 200 met de juiste `Access-Control-Allow-Origin`.
-- **Registreren:** het account staat als *pending*, de verificatiemail komt aan, inloggen vóór de verificatie faalt, en inloggen erna lukt.
+- **CORS:** de preflight van `OPTIONS /auth/register`, `/account/delete-preview` en `/account/delete` vanaf `https://localhost`, `capacitor://localhost`, `http://tauri.localhost` en `tauri://localhost` geeft 200 met de juiste `Access-Control-Allow-Origin`.
+- **Registreren:**
+  - het account staat als *pending* en de verificatiemail komt aan;
+  - inloggen vóór de verificatie faalt, en inloggen erna lukt;
+  - met een bestaand e-mailadres komt hetzelfde 201-antwoord, en de eigenaar krijgt één mail.
 - **Verwijderen:**
-  - na een 200 is de gebruiker weg;
+  - na een 200 is de gebruiker weg en zijn al zijn tokenrijen verwijderd;
   - elk refresh token van die gebruiker geeft 401 op `/auth/refresh`;
-  - een fout wachtwoord geeft 403;
-  - na 5 fouten volgt een 429.
+  - een fout wachtwoord geeft 403, en na 5 fouten volgt een 429;
+  - met 2FA komt eerst `hw_account_delete_2fa_required`, en daarna lukt het met de code uit de mail;
+  - met een lopende minimumtermijn geeft de preview `can_delete: false` met `blocked_reason` `minimum_term_active` en `blocked_until`, en geeft verwijderen 409 zonder dat er een 2FA-code wordt gemaild; ook na opzeggen blijft het geblokkeerd tot de einddatum;
+  - zonder minimumtermijn zijn na het verwijderen het Mollie-abonnement en de Mollie-klant verwijderd.
+- Plugin-test: `tests/api-account-smoke.php` (zie de README van de plugin).

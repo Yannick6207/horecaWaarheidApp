@@ -51,6 +51,9 @@ Wat al automatisch getest is, staat onderaan. Vink per platform af.
 | 18 | Account verwijderen (dashboard → onderaan): een fout wachtwoord geeft een melding; na verwijderen volgt de bevestiging, ben je uitgelogd en is het token weg uit de veilige opslag. *Vereist `/account/delete`.* | ☐ | ☐ | ☐ |
 | 19 | Na verwijderen werkt een tweede apparaat met hetzelfde account niet meer (bij de volgende refresh: terug naar het loginscherm) | ☐ | ☐ | ☐ |
 | 20 | Zolang de endpoints ontbreken: registreren en verwijderen tonen "nog niet beschikbaar" met een link naar de website | ☐ | ☐ | ☐ |
+| 21 | Account verwijderen met 2FA aan: het formulier kondigt de code aan; na "Verder met verificatiecode" komt er een mail en een codeveld; met de juiste code is het account verwijderd. Een foute code geeft een melding; "Nieuwe code aanvragen" stuurt een nieuwe mail | ☐ | ☐ | ☐ |
+| 22 | Account met een lopende minimumtermijn: het verwijderscherm toont de einddatum en de knop "Abonnement opzeggen op de website", en geen formulier. De knop opent de pagina Mijn abonnement op de website | ☐ | ☐ | ☐ |
+| 23 | Hetzelfde account na opzeggen: het scherm zegt dat het abonnement op de einddatum stopt, zonder opzegknop | ☐ | ☐ | ☐ |
 
 ¹ In de browser bewaart dev-modus het token tot je het tabblad sluit; een productie-webbuild bewaart het alleen in het geheugen. Na sluiten moet je dus opnieuw inloggen. Dat is de bedoeling.
 ² In de browser loopt alles via de Vite-proxy (dezelfde origin), dus daar is geen CORS.
@@ -71,7 +74,7 @@ Wat al automatisch getest is, staat onderaan. Vink per platform af.
 
 ## Al automatisch getest (17-12-2026)
 
-- **Vitest (87 tests), ook registreren, verwijderen en meldingen per veld:**
+- **Vitest (102 tests), ook registreren, verwijderen (met 2FA en minimumtermijn) en meldingen per veld:**
   - single-flight refresh;
   - rotatie (het nieuwe refresh token direct opgeslagen);
   - 401 → refresh → één nieuwe poging → logout;
@@ -95,8 +98,21 @@ Wat al automatisch getest is, staat onderaan. Vink per platform af.
   - een niet-toegestaan command (`window.close`) wordt geweigerd;
   - links openen kan alleen naar horecawaarheid.nl (ook `horecawaarheid.nl.evil.example` wordt geweigerd), en "toon in map" is niet toegestaan;
   - localStorage en sessionStorage zijn leeg.
+- **Android-emulator (18-12-2026, API 37, productie-API, debug-build via CDP en adb):**
+  - origin `https://localhost`; `fetch` met Bearer naar productie geeft een leesbare 401 (CORS in orde, test 13);
+  - opstarten zonder token → loginscherm. *Hierbij gevonden en opgelost: de app bleef hangen op
+    "Sessie herstellen…", omdat `await` het plugin-proxy van Capacitor als promise zag;*
+  - `cap_sec.xml` bevat alleen een versleutelde waarde; geen `ALLOW_BACKUP` in de pakketvlaggen;
+  - ongeldig refresh token + herstart → loginscherm en het token is gewist (test 8);
+  - inloggen in vliegtuigmodus → "Geen verbinding met de server…" (test 9);
+  - opstarten in vliegtuigmodus met token → "Geen verbinding", het token blijft staan; "Opnieuw proberen" werkt weer online (test 10);
+  - terugknop op het loginscherm sluit de app (test 11);
+  - layout staand en liggend niet onder de statusbalk of de gebarenbalk (test 12);
+  - localStorage, sessionStorage en cookies leeg (test 14);
+  - registreren toont "nog niet beschikbaar" met een link naar de website (test 20);
+  - de Privacyverklaring opent in een Custom Tab; terug brengt je in de app (test 17).
 - **Niet getest:**
-  - Android: er is nog geen Android SDK;
+  - Android: alles met een echt account (test 1–7, 16, 18, 19);
   - iOS en macOS: er is geen Mac;
   - echte logins: daar zijn inloggegevens voor nodig, die test je zelf;
   - de dev-API via HTTPS: het certificaat ontbreekt nog.

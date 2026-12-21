@@ -6,6 +6,7 @@ import {
   createTauriAdapter,
   createWebDevAdapter,
   getSecureStorage,
+  wrapSecureStoragePlugin,
 } from './secureStorage'
 
 afterEach(() => {
@@ -76,6 +77,25 @@ describe('secureStorage', () => {
     await expect(storage.getRefreshToken()).rejects.toThrow('Veilige opslag kon niet gelezen worden.')
     await expect(storage.setRefreshToken('hwr_geheim')).rejects.toThrow(/^Veilige opslag kon niet beschreven worden\.$/)
     await expect(storage.clearRefreshToken()).rejects.toThrow('Veilige opslag kon niet gewist worden.')
+  })
+
+  it('capacitor: een plugin-proxy met `then` laat de loader niet hangen', async () => {
+    // Zoals de echte Capacitor-Proxy: elke eigenschap is een functie, ook `then`,
+    // en die rondt nooit af.
+    const proxy = new Proxy({} as Record<string, unknown>, {
+      get: (_target, prop) => {
+        if (prop === 'then') return () => {}
+        if (prop === 'get') return () => Promise.resolve({ value: 'hwr_proxy' })
+        return () => Promise.resolve({ value: true })
+      },
+    }) as unknown as Parameters<typeof wrapSecureStoragePlugin>[0]
+
+    const storage = createCapacitorAdapter(async () => wrapSecureStoragePlugin(proxy))
+    const result = await Promise.race([
+      storage.getRefreshToken(),
+      new Promise((resolve) => setTimeout(() => resolve('HANGT'), 200)),
+    ])
+    expect(result).toBe('hwr_proxy')
   })
 
   it('tauri: roept de keychain-commands aan', async () => {
