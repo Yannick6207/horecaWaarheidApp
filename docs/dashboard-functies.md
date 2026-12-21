@@ -1,0 +1,382 @@
+# Dashboardfuncties: inventarisatie voor de app
+
+Stand: 21 december 2026. Gebaseerd op `horecawaarheid-mvp` (plugin, commit `c7fe06e` plus de nog niet gecommitte wijzigingen in `api-auth.php`, `helpers.php`, `shortcodes-account.php` en `profile-account.css`) en `horecawaarheid-app` (commit `b004c8b`).
+
+Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het in de code zit, welke data erin en eruit gaat, hoe het nu wordt aangeroepen en of er al een app-endpoint met Bearer-token is.
+
+## Hoe het dashboard is opgebouwd
+
+- De ondernemer ziet de pagina's uit `hw_nav_items()` en `templates/header.php`: Dashboard, Financiële invoer, Contracten, Adviezen, Rapporten, Mijn abonnement, Bedrijfsprofiel en Instellingen. Onder Instellingen hangen Meldingen, Beveiliging, Export-instellingen en Account verwijderen.
+- Elke pagina is een WordPress-pagina met een shortcode (zie README, regel 179 e.v.). De HTML wordt aan de serverkant gerenderd met `hw_render_template()` en `hw_render_app_page()`.
+- Mutaties lopen nu via drie routes:
+  - **Formulier-post naar de pagina zelf** (de shortcode verwerkt `$_POST`), met een WordPress-nonce.
+  - **`admin-post.php?action=...`** (`admin_post_*`), met een nonce in POST of in de URL.
+  - **`admin-ajax.php`** (`wp_ajax_*`), met de nonce `hw_contract_ajax`. Dit wordt alleen bij contracten gebruikt.
+- REST onder `horecawaarheid/v1` bestaat al voor de app-API (`includes/api/`), de chat (`includes/ai-chat.php`), het supportpaneel voor medewerkers (`includes/support/rest-routes.php`) en de Mollie-webhook.
+- Alles wat via cookie + nonce werkt, werkt **niet** vanuit de app. `hw_api_determine_current_user()` zet bij een Bearer-header de cookie-auth uit, en `admin-post.php`/`admin-ajax.php` zijn geen REST-requests, dus daar wordt een token sowieso niet gelezen.
+
+### Authenticatie op bestaande REST-routes
+
+| Permission callback | Werkt met Bearer? | Gebruikt door |
+|---|---|---|
+| `hw_api_require_bearer_user` | Ja, alleen Bearer | `/auth/logout`, `/account/*` |
+| `hw_api_require_user` | Ja (en ook cookie) | `/me`, `/dashboard` |
+| `hw_ai_chat_permission_check_with_bearer` | Ja (Bearer of cookie + nonce) | `POST /chat` |
+| `hw_ai_chat_permission_check` | **Nee**, vereist `X-WP-Nonce` | `/chat/history`, `/chat/session/messages`, `/chat/tickets/{id}/messages` |
+| `hw_support_rest_permission` | Nee, alleen medewerkers | `/support/*` (buiten scope) |
+
+### Wat de app al heeft
+
+- Schermen: Login, 2FA, Registreren, Dashboard, Account verwijderen.
+- `src/api/client.ts`: centrale client die bij een 401 één keer `/auth/refresh` doet en bij een tweede 401 uitlogt.
+- `src/auth/secureStorage.ts`: refresh token in `capacitor-secure-storage-plugin`, access token alleen in het geheugen (`accessToken.ts`), plus een storage-guard-test.
+- Er is nog geen navigatie (onderbalk of zijbalk) en geen camera- of bestandsplugin.
+
+---
+
+## Overzicht
+
+| # | Functie | Huidige aanroep | Bearer-endpoint? |
+|---|---|---|---|
+| 1 | Dashboard (KPI's, trends, waarschuwingen) | shortcode (GET) | **Ja**: `GET /dashboard` |
+| 2 | Financiële invoer | formulier-post + nonce | Nee |
+| 3 | Contracten: overzicht en detail/analyse | shortcode (GET) | Nee |
+| 4 | Contract uploaden + AI-analyse | `wp_ajax_hw_contract_upload` + nonce (fallback: formulier-post) | Nee |
+| 5 | Analysestatus, herstel na onderbroken upload | `wp_ajax_*` + nonce | Nee |
+| 6 | Contract opnieuw analyseren | `wp_ajax_hw_contract_reanalyse` / `admin_post_*` + nonce | Nee |
+| 7 | Contract verwijderen | `admin_post_hw_contract_delete` + nonce in URL | Nee |
+| 8 | Contract bekijken (preview) | `admin_post_hw_contract_privacy_view` + nonce | Nee |
+| 9 | Voorbeeldcontracten | shortcode (GET) + `admin_post_*` preview | Nee |
+| 10 | Adviezen | shortcode (GET) | Nee (alleen top 3 in `/dashboard`) |
+| 11 | Rapporten | shortcode (GET) | Nee |
+| 12 | Export (PDF/KPI-PDF/XLS/CSV/JSON, mailen) | `init`-hook op `?hw_export=1` + nonce | Nee |
+| 13 | AI-chat | REST | **Ja** (sinds stap 1 van fase 2): alle klantroutes |
+| 14 | Bedrijfsprofiel (bekijken, bewerken, richtlijnen) | formulier-post + nonce | Nee |
+| 15 | Meldingen-instellingen | formulier-post + nonce | Nee |
+| 16 | Beveiligingsinstellingen | formulier-post + nonce | Nee |
+| 17 | Export-instellingen | formulier-post + nonce | Nee |
+| 18 | Mijn abonnement (status, verbruik, betalingen) | shortcode (GET) | Deels: samenvatting zit in `/dashboard` |
+| 19 | Abonnement opzeggen | `admin_post_hw_subscription_cancel` + nonce | Nee |
+| 20 | Abonnement kiezen en afrekenen (Mollie) | `admin_post_*` + nonce, redirect naar Mollie | Nee |
+| 21 | Capaciteit-add-ons kopen of stoppen | `admin_post_*` + nonce, redirect naar Mollie | Nee |
+| 22 | Facturen (lijst, PDF downloaden, factuurgegevens) | shortcode + `admin_post_hw_invoice_download` + nonce | Nee |
+| 23 | Account verwijderen | `admin_post_hw_delete_account` + nonce | **Ja**: `/account/delete-preview`, `/account/delete` |
+| 24 | Login, 2FA, uitloggen, registreren | formulier-post | **Ja**: `/auth/*`, `/me` |
+| — | Backoffice/notities | `admin_post_*`, alleen `manage_options` | Nee, buiten scope (zie open vragen) |
+| — | Supportpaneel `/support/*` | REST, alleen medewerkers | Buiten scope |
+
+---
+
+## 1. Dashboard
+
+**Wat de gebruiker doet:** ziet de cijfers van de nieuwste week (of een gekozen invoer): omzet, kosten, winst, KPI-percentages met beoordeling, trends ten opzichte van de vorige week met data, waarschuwingen, de top 3 adviezen, het aantal contracten en het abonnementsverbruik.
+
+- **Bestanden:** `includes/shortcodes-dashboard.php` (`hw_build_dashboard_context`, `hw_dashboard_week_calculation`, `hw_dashboard_kpi_rows`, `hw_dashboard_trends`), `templates/dashboard.php`, `includes/calculations.php`, `includes/api/api-routes-dashboard.php`.
+- **In:** optioneel `entry_id` (website: `?hw_financiele_invoer=`).
+- **Uit:** `figures` (omzet, vier kostensoorten, totale kosten, bruto- en nettowinst), `percentages`, `kpis[]` (label, waarde, status, tone), `warnings[]`, `trends[]`, `advices[]` (max. 3), `contract_count`, `entries[]` (id, week_key, mode, created_at), `subscription` (plan, status, verbruik).
+- **Berekening:** dagomzet in een week wordt opgeteld; van de weekkosten telt alleen de laatst gewijzigde invoer.
+- **Aanroep nu:** shortcode, alleen lezen.
+- **Bearer-endpoint:** **ja**, `GET /dashboard` (accepteert ook cookie).
+- **In de app:** `DashboardPage.tsx` bestaat al.
+
+## 2. Financiële invoer
+
+**Wat de gebruiker doet:** voert dagomzet in per btw-tarief (0, 9 en 21%, inclusief btw) of, met het juiste abonnement, weekkosten (inkoop, personeel, huur, overig). Ziet direct een live doorrekening en een lijst van eerdere dag- en weekregistraties. Als er voor die dag al een registratie is, kiest de gebruiker *toevoegen*, *vervangen* of *verwijderen*.
+
+- **Bestanden:** `includes/shortcodes-financial.php` (`hw_financial_shortcode`, `hw_save_financial_entry`, lock- en duplicaatlogica), `includes/validation.php` (`hw_validate_financial_submission`), `includes/calculations.php` (`hw_calculate_financial_values`, `hw_get_financial_posts_for_week`, `hw_create_advice_posts_for_financial`, `hw_maybe_send_kpi_warning_email`), `templates/invoer.php` (formulier en lijst met eerdere registraties), `assets/js/financial-live.js` (liveberekening in de browser, een JS-kopie van de PHP-formules).
+- **In:** `invoer_mode` (`daily`/`weekly`), `invoer_datum` (Y-m-d), `omzet_0_btw`, `omzet_9_btw`, `omzet_21_btw` (incl. btw), `inkoopkosten`, `personeelskosten`, `huurkosten`, `overige_kosten`, `hw_financial_duplicate_action` (`add`/`replace`/`delete`/leeg).
+- **Uit:** succes- of foutmelding per veld, `duplicate_prompt` als er al een dagregistratie bestaat, de bijgewerkte lijst met registraties. Bij opslaan worden ook adviezen aangemaakt en eventueel een KPI-waarschuwingsmail verstuurd (afhankelijk van het abonnement).
+- **Abonnement:** zonder feature `financial_input` mag alleen dagomzet worden ingevoerd en worden kosten op 0 gezet.
+- **Aanroep nu:** formulier-post naar de pagina, nonce `hw_save_financial` (`hw_financial_nonce`).
+- **Bearer-endpoint:** nee.
+
+## 3. Contracten: overzicht en detail
+
+**Wat de gebruiker doet:** ziet een lijst van eigen contracten met type, status, risico, score en waarschuwingen voor contracten die binnen 90 dagen aflopen. Opent een contract voor de volledige AI-analyse.
+
+- **Bestanden:** `includes/shortcodes-contracts.php`, `templates/contract.php`, `includes/contracts/shortcode/analysis-view-model.php` (`hw_contract_analysis_data`), `includes/contracts/shortcode/examples.php` (`hw_contract_expiry_alerts`, risico- en statussleutels), `includes/contracts/shortcode/checklists.php`.
+- **In:** optioneel `hw_contract` (id) voor de detailweergave.
+- **Uit (lijst):** per contract id, `contract_naam`, `contract_type`, `contract_status` (Actief/Loopt af/Verlopen/Concept), `contract_risico`, `contract_einddatum`, analysestatus. Daarnaast verloopwaarschuwingen (`id`, `name`, `days`).
+- **Uit (detail, `hw_contract_analysis_data`):** `title`, `status`, `error`, `score`, `risk`, `points`, `positive_points`, `hidden_risks`, `advice_items`, `checklist_control`, `missing_parts`, `main_risks`, `improvement_advice`, `summary`, `confidence`, `clauses_reviewed`, `analyzed_at`, `analyzed_at_requires_reanalysis`.
+- **Aanroep nu:** shortcode (GET), eigenaarscontrole via `hw_user_can_view_post()`.
+- **Bearer-endpoint:** nee.
+
+## 4. Contract uploaden en AI-analyse
+
+**Wat de gebruiker doet:** kiest een bestand, eventueel met naam, type en status, en uploadt het. De analyse start direct.
+
+- **Bestanden:** `includes/contracts/shortcode/ajax.php` (`hw_ajax_contract_upload`), `includes/contracts/shortcode/upload-storage.php` (`hw_upload_contract_file`, `hw_save_uploaded_contract`, private opslag), `includes/contracts/shortcode/analysis-runner.php` (`hw_analyze_contract_with_ai`), `includes/contracts/contract-text-extraction.php`, `includes/contracts/contract-analysis-service.php`, `includes/safe-contract-downloads.php` (private map, bestanden worden verwijderd samen met de post), `includes/validation.php` (`hw_validate_contract_submission`), `assets/js/contracts.js`.
+- **In (multipart):** `contract_bestand` (bestand), `contract_naam`, `contract_type`, `contract_status`, `upload_token` (client-ID om de upload na een time-out terug te vinden).
+- **Validatie (identiek overnemen):** alleen PDF, DOCX en TXT (`wp_check_filetype_and_ext`), maximaal 10 MB (`hw_contract_max_upload_size()`), geblokkeerde extensies (php, js, html, svg, enz.).
+- **Limieten:** opslaglimiet (`hw_user_has_remaining_storage`), maandelijkse analyselimiet (`hw_user_has_remaining_analyses`) en een rate limit van 6 uploads per uur per gebruiker en IP.
+- **Uit:** `contract_id`, `status` (`processing`/`completed`/`failed`), `error`.
+- **Let op:** tekstextractie werkt zonder OCR. Een PDF zonder tekstlaag geeft *"Deze PDF bevat geen tekst die zonder OCR kan worden uitgelezen"*. Zie open vraag 1 over de camera.
+- **Aanroep nu:** `wp_ajax_hw_contract_upload` met de nonces `hw_contract_ajax` én `hw_save_contract`. Fallback: formulier-post naar de pagina.
+- **Bearer-endpoint:** nee.
+
+## 5. Analysestatus en herstel na een onderbroken upload
+
+**Wat de gebruiker doet:** niets zelf. De pagina pollt de status tot de analyse klaar is en zoekt na een afgebroken request het contract terug via `upload_token`.
+
+- **Bestanden:** `includes/contracts/shortcode/ajax.php` (`hw_ajax_contract_analysis_status`, `hw_ajax_contract_upload_recover`), `analysis-view-model.php` (`hw_contract_effective_analysis_status`).
+- **In:** `contract_id`, of `upload_token`.
+- **Uit:** `contract_id`, `status`, `error`, `last_run`.
+- **Limiet:** 120 statusverzoeken per minuut per contract.
+- **Aanroep nu:** `wp_ajax_*` + nonce `hw_contract_ajax`.
+- **Bearer-endpoint:** nee.
+
+## 6. Contract opnieuw analyseren
+
+- **Bestanden:** `ajax.php` (`hw_ajax_contract_reanalyse`, wordt gepland via `hw_schedule_contract_reanalysis` en cron `hw_contract_reanalyse_event`), `actions.php` (`hw_handle_contract_reanalyse`, synchroon).
+- **In:** `contract_id`.
+- **Uit:** `status` (`processing`, of de huidige status als plannen niet lukt), `error`.
+- **Limieten:** 5 keer per uur per contract, plus de maandelijkse analyselimiet.
+- **Aanroep nu:** AJAX + nonce, of `admin_post` + nonce `hw_contract_reanalyse_{id}` in de URL.
+- **Bearer-endpoint:** nee.
+
+## 7. Contract verwijderen
+
+- **Bestanden:** `actions.php` (`hw_handle_contract_delete` → `wp_trash_post`). Het private bestand wordt opgeruimd via `hw_delete_contract_files_with_post` in `safe-contract-downloads.php`.
+- **In:** `contract_id`.
+- **Uit:** redirect met `hw_contract_deleted=1`.
+- **Aanroep nu:** `admin_post_hw_contract_delete` + nonce `hw_contract_delete_{id}` in de URL (GET).
+- **Bearer-endpoint:** nee.
+
+## 8. Contract bekijken (preview)
+
+**Wat de gebruiker doet:** opent het eigen, originele document. Downloaden is bewust geblokkeerd (`hw_handle_contract_download` geeft altijd 403). Beheerders en support krijgen een geredigeerde preview.
+
+- **Bestanden:** `actions.php` (`hw_handle_secure_contract_preview_request`, `hw_require_contract_preview_action`), `includes/contracts/contract-preview-redaction.php`, `safe-contract-downloads.php`.
+- **In:** `contract_id`.
+- **Uit:** het document inline (PDF) voor de eigenaar.
+- **Aanroep nu:** `admin_post_hw_contract_privacy_view` + nonce in de URL.
+- **Bearer-endpoint:** nee.
+
+## 9. Voorbeeldcontracten
+
+**Wat de gebruiker doet:** bekijkt een goede en een risicovolle voorbeeld-arbeidsovereenkomst, inclusief AI-analyse, om te zien wat de analyse oplevert.
+
+- **Bestanden:** `examples.php` (`hw_contract_examples`, `hw_get_active_example_contract`), `analysis-view-model.php` (`$example`-tak, roept `hw_analyze_example_contract_with_ai` aan), `actions.php` (`hw_handle_example_contract_privacy_view`).
+- **In:** `hw_example_contract` = `goed` of `slecht`.
+- **Uit:** dezelfde analysestructuur als bij functie 3, plus het voorbeeld-PDF.
+- **Aanroep nu:** shortcode (GET) en `admin_post` voor de preview.
+- **Bearer-endpoint:** nee.
+
+## 10. Adviezen
+
+**Wat de gebruiker doet:** ziet adviezen op basis van de nieuwste invoer, de laatste week of de laatste maand.
+
+- **Bestanden:** `includes/shortcodes-advice.php` (`hw_advice_shortcode`, `hw_get_advice_for_calculation`, `hw_aggregate_advice_financials`), `includes/advice/advice-helpers.php`, `templates/advies.php`.
+- **In:** `hw_advice_period` = `latest`/`week`/`month`.
+- **Uit:** `period_label`, de berekening (omzet, kosten, percentages) en een lijst met adviezen.
+- **Aanroep nu:** shortcode (GET). Leest `$_GET` in `hw_get_selected_advice_period()`.
+- **Bearer-endpoint:** nee. `/dashboard` geeft alleen de top 3 van de nieuwste invoer.
+
+## 11. Rapporten
+
+**Wat de gebruiker doet:** kiest een periodetype (bijv. week, maand) en een ankerperiode. Ziet KPI-kaarten met groei ten opzichte van de vorige periode met data, een grafiek van omzet en winst, inzichtkaarten (omzettrend, marge, kosten, personeel) en een historietabel. Kan een rapport opnieuw genereren.
+
+- **Bestanden:** `includes/shortcodes-history.php`, `includes/reports/report-view-model.php` (`hw_history_report_view_model`), `includes/reports/report-query.php` (`hw_build_report_rows`), `includes/reports/report-formatting.php` (`hw_report_growth`, periode-opties), `templates/reports/history.php`, `assets/js/reports.js` (alleen UI: menu's, animaties).
+- **In:** `hw_report_period`, `hw_report_anchor`. Voor opnieuw genereren: `hw_report_action=regenerate`, `hw_report`, `hw_report_nonce`.
+- **Uit:** rijen per periode (`periode`, `omzet`, `winst`, `marge`, `costs`, `personnel`, `has_data`), groeicijfers, inzichtkaarten, periode-opties, gegenereerd-op.
+- **Let op:** het view model leest `$_GET` en rekent ook SVG-grafiekcoördinaten uit. Voor de API is een kleine refactor nodig: parameters meegeven en de data scheiden van de SVG-opmaak. Geen nieuwe berekeningen.
+- **Aanroep nu:** shortcode (GET).
+- **Bearer-endpoint:** nee.
+
+## 12. Export en rapport mailen
+
+**Wat de gebruiker doet:** downloadt een PDF-rapport, KPI-PDF, Excel- of CSV-bestand van financiële gegevens en/of contracten, of laat de PDF naar het eigen e-mailadres sturen.
+
+- **Bestanden:** `includes/shortcodes-account.php` (`hw_handle_data_export`, `hw_build_export_data`, `hw_send_csv_export`, `hw_send_xls_export`, `hw_mail_pdf_export`, `hw_export_preferences`), `includes/account/export-pdf.php` (`hw_send_pdf_export`, `hw_send_kpi_pdf_export`, beide met `$return_content`).
+- **In (query):** `hw_export=1`, `hw_export_nonce`, `hw_export_default_format` (pdf/xls/csv/json), `hw_export_default_period`, `hw_report_template` (`kpi`), `hw_export_include_financials`, `hw_export_include_contracts`, `hw_mail_report`.
+- **Uit:** het bestand als download, of een redirect met `hw_report_mail=sent|failed`.
+- **Abonnement:** feature `export_pdf`/`export_xls`/`export_csv`/`export_json`.
+- **Limiet:** 10 exports per minuut.
+- **Let op:** de CSV- en XLS-functies sturen headers en doen `exit`. Voor de API moeten ze de inhoud teruggeven, zoals de PDF-functies met `$return_content` al kunnen.
+- **Aanroep nu:** `init`-hook op een GET-URL + nonce `hw_export_data`.
+- **Bearer-endpoint:** nee.
+
+## 13. AI-chat
+
+**Wat de gebruiker doet:** stelt vragen aan de assistent (Claude). Bij escalatie ontstaat een supportticket en chat de gebruiker verder met een medewerker. Eerdere gesprekken zijn terug te lezen.
+
+- **Bestanden:** `includes/ai-chat.php` (`hw_handle_ai_chat_request`, escalatie, limieten), `includes/ai-chat/chat-rate-limit.php`, `includes/support/rest-routes.php` en `rest-handlers.php` (klantroutes), `includes/support/tickets.php`, `assets/js/ai-chat.js` en `ai-chat-dom.js`.
+- **In:** `POST /chat`: `message`, `session_id`, optioneel `history`, `ticket_id`. Overige routes: `session_id`, ticket-id.
+- **Uit:** het antwoord, escalatiestatus en ticket-id, berichtenlijsten en de chatgeschiedenis per sessie.
+- **Abonnement:** feature `ai_chat`/`ai_chat_limited` en de maandlimiet `hw_user_has_remaining_ai_chat`.
+- **Aanroep nu:** REST.
+- **Bearer-endpoint:**
+  - `POST /chat`: **ja** (`hw_ai_chat_permission_check_with_bearer`)
+  - `GET /chat/session/messages`: nee (vereist nonce)
+  - `GET /chat/history` en `GET /chat/history/{session_id}`: nee
+  - `GET/POST /chat/tickets/{id}/messages`: nee
+
+  Oplossing: deze routes dezelfde permission callback geven als `POST /chat`. De handlers controleren het eigendom van de sessie al.
+
+## 14. Bedrijfsprofiel
+
+**Wat de gebruiker doet:** bekijkt en bewerkt de bedrijfsgegevens en ziet KPI-richtlijnen voor het eigen horecatype, met de eigen cijfers ernaast.
+
+- **Bestanden:** `includes/shortcodes-profile.php` (`hw_profile_fields`, `hw_get_profile_values`, `hw_save_profile_values`, `hw_profile_guideline_rows`, `hw_profile_latest_kpi_values`), `assets/css/pages/profile-account.css`.
+- **In:** `bedrijfsnaam`, `kvk_nummer` (8 cijfers), `branche`, `horecatype` (restaurant/cafe/lunchroom/hotel/fastfood), `plaats`, `aantal_medewerkers`, `gemiddelde_maandomzet`, `doel_winstpercentage`.
+- **Uit:** de opgeslagen waarden (als user meta `hw_*`), veldfouten en richtlijnrijen (KPI, grens, huidige waarde, status).
+- **Validatie:** geen cijfers in tekstvelden, KVK van 8 cijfers, bedrag ≥ 0, percentage tussen 0 en 100.
+- **Aanroep nu:** formulier-post, nonce `hw_save_profile`.
+- **Bearer-endpoint:** nee. `/me` geeft alleen basisgegevens van de gebruiker.
+
+## 15. Meldingen-instellingen
+
+- **Bestanden:** `includes/shortcodes-account.php` (`hw_notifications_settings_shortcode`).
+- **In en uit:** `hw_notify_kpi`, `hw_notify_contracts`, `hw_notify_advice` (aan/uit) en `hw_notify_frequency` (direct/daily/weekly).
+- **Aanroep nu:** formulier-post, nonce `hw_save_notifications`.
+- **Bearer-endpoint:** nee.
+
+## 16. Beveiligingsinstellingen
+
+- **Bestanden:** `includes/shortcodes-account.php` (`hw_security_settings_shortcode`, `hw_send_login_email_notification`).
+- **In en uit:** `hw_security_login_email` (loginmelding per mail), `hw_security_2fa_preference`, `hw_security_session_timeout` (30/60/120/240 minuten). Alleen lezen: tijdstip en status van de laatste loginmail.
+- **Aanroep nu:** formulier-post, nonce `hw_save_security`.
+- **Bearer-endpoint:** nee. Zie open vraag 5 over wat de sessietime-out betekent voor app-tokens.
+
+## 17. Export-instellingen
+
+- **Bestanden:** `includes/shortcodes-account.php` (`hw_export_settings_shortcode`).
+- **In en uit:** `hw_export_default_period`, `hw_export_default_format`, plus de standaardkeuzes voor wat er in de export zit.
+- **Aanroep nu:** formulier-post, nonce `hw_save_export_settings`.
+- **Bearer-endpoint:** nee.
+
+## 18. Mijn abonnement
+
+**Wat de gebruiker doet:** ziet het huidige pakket, de status, de looptijd en minimumtermijn, het verbruik (analyses, opslag, AI-chat, inclusief add-on-tegoed) en de betaalhistorie.
+
+- **Bestanden:** `includes/subscriptions.php` (`hw_user_subscription_summary`, `hw_subscription_usage_items`, `hw_subscription_plans`), `includes/subscription-payments/customer-history.php` (`hw_my_subscription_shortcode`, `hw_get_user_payments_page`), `includes/capacity-addons.php` (`hw_capacity_addon_active_credits`).
+- **Uit:** plan, naam, status, bron, datums, verbruiksitems (gebruikt, limiet, resterend) en betalingen (gepagineerd, filterbaar).
+- **Aanroep nu:** shortcode (GET).
+- **Bearer-endpoint:** gedeeltelijk. `/dashboard` geeft `subscription` (plan, status, drie verbruikstellers). Datums, betalingen en add-ons ontbreken.
+
+## 19. Abonnement opzeggen
+
+- **Bestanden:** `customer-history.php` (`hw_subscription_cancel_shortcode`, `hw_subscription_cancel_reasons`, `hw_handle_subscription_cancel`, `hw_send_subscription_cancel_email`), `includes/subscription-payments/mollie-provider.php` (`hw_cancel_provider_subscription`).
+- **In:** `cancel_reason` (sleutel uit de lijst met redenen), `cancel_note`.
+- **Uit:** de einddatum (`hw_subscription_active_until`) of een fout. Bij een minimumtermijn blijven de resterende betalingen staan.
+- **Limiet:** 5 per uur.
+- **Aanroep nu:** `admin_post_hw_subscription_cancel` + nonce.
+- **Bearer-endpoint:** nee.
+
+## 20. Abonnement kiezen en afrekenen
+
+- **Bestanden:** `includes/subscriptions.php` (plannen, `hw_handle_subscription_select`, kortingscode, toegangscode), `includes/subscription-payments.php` (`hw_subscription_order_shortcode`, periodes, korting), `includes/subscription-payments/processing/checkout.php` (`hw_handle_subscription_checkout` → Mollie), `processing/webhook.php`, `processing/activation.php`.
+- **In:** plan, periode (maanden), korting- of toegangscode en factuurgegevens van de klant (`hw_save_invoice_customer_meta`).
+- **Uit:** een redirect naar de Mollie-checkout. Na betaling activeert de webhook het abonnement en volgt de bevestigingspagina.
+- **Aanroep nu:** `admin_post_*` + nonce, redirect naar een externe URL.
+- **Bearer-endpoint:** nee. Zie open vraag 2 (regels van de App Store en Google Play).
+
+## 21. Capaciteit-add-ons
+
+- **Bestanden:** `includes/capacity-addons.php` (`hw_capacity_addon_catalog`, `hw_handle_capacity_addon_checkout`, `hw_handle_capacity_addon_cancel`, `hw_render_capacity_addons`).
+- **In:** add-on-sleutel, of een order-id om te stoppen.
+- **Uit:** een redirect naar Mollie, of een melding dat de add-on gestopt is.
+- **Aanroep nu:** `admin_post_*` + nonce.
+- **Bearer-endpoint:** nee.
+
+## 22. Facturen
+
+- **Bestanden:** `includes/subscription-invoices.php` (`hw_get_user_invoices_page`, `hw_user_can_view_invoice`, `hw_handle_invoice_download`, `hw_generate_invoice_pdf`, `hw_invoice_customer_meta`).
+- **Uit:** de factuurlijst (nummer, datum, bedrag excl. en incl. btw, betaalstatus, periode) en het PDF-bestand.
+- **Aanroep nu:** shortcode + `admin_post_hw_invoice_download` + nonce `hw_invoice_download_{id}`.
+- **Bearer-endpoint:** nee.
+
+## 23. Account verwijderen
+
+- **Bearer-endpoint:** **ja**: `GET /account/delete-preview` en `POST /account/delete`. Staat al in de app (`DeleteAccountPage.tsx`, `docs/API-ACCOUNT.md`).
+
+## 24. Inloggen, 2FA, registreren en uitloggen
+
+- **Bearer-endpoint:** **ja**: `/auth/login`, `/auth/two-factor`, `/auth/refresh`, `/auth/logout`, `/auth/register`, `/me`. Staat al in de app.
+- **Nog niet in de app:** wachtwoord vergeten (`includes/password-reset.php`). Op de website gaat dit via formulier-post. Voor de app is het openen van de websitepagina in de browser voldoende (zie open vraag 7).
+
+---
+
+## Ontbrekende API-endpoints
+
+Alle endpoints onder `/horecawaarheid/v1/`, met `hw_api_require_bearer_user`, eigenaarscontrole en dezelfde abonnementscontroles en rate limits als de website.
+
+**Chat: klaar.** De permission callback van deze routes is aangepast; test: `tests/api-chat-smoke.php`; scherm: `src/pages/ChatPage.tsx`.
+- `GET /chat/history`
+- `GET /chat/history/{session_id}`
+- `GET /chat/session/messages?session_id=`
+- `GET /chat/tickets/{id}/messages`, `POST /chat/tickets/{id}/messages`
+
+**Financiële invoer:**
+- `GET /financial/entries`: dag- en weekregistraties, zoals de lijst in `invoer.php`
+- `GET /financial/entries/{id}`: één invoer met waarden
+- `POST /financial/entries`: opslaan via `hw_validate_financial_submission` + `hw_save_financial_entry`, inclusief `duplicate_action`. Antwoordt met 409 en `duplicate_prompt` als er al een registratie is.
+- `DELETE /financial/daily/{date}`: dagregistratie verwijderen (dezelfde code als `duplicate_action=delete`)
+- `POST /financial/preview`: liveberekening via `hw_calculate_financial_values()`, zonder opslaan. Zo hoeft de app de formules niet te dupliceren.
+
+**Contracten:**
+- `GET /contracts`: lijst + verloopwaarschuwingen + verbruik
+- `GET /contracts/{id}`: metadata + `hw_contract_analysis_data()`
+- `POST /contracts` (multipart): upload + analyse, dezelfde validatie en limieten als `hw_ajax_contract_upload`
+- `GET /contracts/{id}/status`
+- `GET /contracts/recover?upload_token=`
+- `POST /contracts/{id}/reanalyse`
+- `DELETE /contracts/{id}`
+- `GET /contracts/{id}/preview`: originele preview als binair bestand, alleen voor de eigenaar
+- `GET /contracts/examples` en `GET /contracts/examples/{key}` (+ `/preview`)
+
+**Adviezen:**
+- `GET /advice?period=latest|week|month`
+
+**Rapporten en export:**
+- `GET /reports?period=&anchor=`: rijen, KPI's met groei, inzichtkaarten en periode-opties, zonder SVG-coördinaten
+- `GET /exports?format=pdf|xls|csv|json&template=&period=&include_financials=&include_contracts=`: binair antwoord met `Content-Disposition`
+- `POST /exports/mail`: PDF naar het eigen e-mailadres
+
+**Profiel en instellingen:**
+- `GET /profile`, `PUT /profile`: via `hw_get_profile_values`/`hw_save_profile_values`, plus de richtlijnrijen en horecatype-opties
+- `GET /settings`, `PUT /settings/notifications`, `PUT /settings/security`, `PUT /settings/export`
+
+**Abonnement en facturen:**
+- `GET /subscription`: volledige samenvatting, verbruik en add-on-tegoed
+- `GET /subscription/payments?page=`
+- `GET /subscription/cancel-preview`: redenen, einddatum en of opzeggen mogelijk is
+- `POST /subscription/cancel`
+- `GET /invoices?page=`, `GET /invoices/{id}/pdf`
+- Afrekenen en add-ons: afhankelijk van open vraag 2. Bijvoorbeeld `GET /subscription/plans` (alleen lezen) en de checkout via de website in de externe browser.
+
+## Voorgestelde bouwvolgorde
+
+1. **Chat-routes op Bearer.** Klein en zonder nieuwe logica, en de chat werkt dan meteen volledig in de app.
+2. **Financiële invoer.** De kern van de app: zonder invoer blijft het dashboard leeg. Inclusief de preview-berekening.
+3. **Contracten: lijst, detail, status, opnieuw analyseren, verwijderen.** Eerst de leesroutes, daarna de mutaties.
+4. **Contract uploaden (multipart).** Met de beslissing over de camera (open vraag 1).
+5. **Contract-preview en voorbeeldcontracten.**
+6. **Adviezen.** Kleine refactor (periode als argument in plaats van `$_GET`).
+7. **Rapporten.** Refactor van het view model (data los van SVG).
+8. **Export en mail.** Afhankelijk van 7. CSV en XLS moeten de inhoud kunnen teruggeven.
+9. **Bedrijfsprofiel.**
+10. **Instellingen** (meldingen, beveiliging, export).
+11. **Abonnement: status, betalingen, facturen, opzeggen.**
+12. **Afrekenen en add-ons.** Pas na een besluit over open vraag 2.
+
+Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` → scherm in de app → commit.
+
+---
+
+## Open vragen (graag beslissen vóór fase 2)
+
+1. **Foto maken bij een contractupload.** De server accepteert alleen PDF, DOCX en TXT, en de tekstextractie heeft geen OCR. Een foto, ook omgezet naar PDF, levert geen tekst op en de analyse faalt dan. Opties:
+   - (a) in de app alleen "bestand kiezen", en de camera later
+   - (b) aan de serverkant OCR toevoegen (nieuwe businesslogica en een externe dienst, met gevolgen voor privacy)
+   - (c) de scanner van het toestel gebruiken (iOS en Android maken dan een PDF met een tekstlaag). Ik moet nog uitzoeken of dat met een Capacitor-plugin betrouwbaar lukt.
+
+   Wat wil je?
+2. **Afrekenen in de iOS- en Android-app.** Een digitaal abonnement verkopen via Mollie binnen de app kan in strijd zijn met de regels van Apple en Google. Mijn voorstel: de app toont status, verbruik en facturen en laat opzeggen toe, en voor kiezen, upgraden en add-ons opent de app de website in de externe browser. Akkoord, of wil je dit anders?
+3. **Backoffice/notities** (`[horecawaarheid_notities]`) is alleen voor beheerders (`manage_options`). Ik laat dit buiten de app, tenzij je het wel wilt.
+4. **Liveberekening bij financiële invoer.** Mijn voorstel is `POST /financial/preview` (server rekent, de app debouncet), zodat er geen derde kopie van de formules komt. Het nadeel is dat dit offline niet werkt. Akkoord?
+5. **Sessietime-out (beveiliging).** Die instelling geldt nu voor de websitesessie. Moet die in de app ook de levensduur van de tokens beperken, of tonen we hem in de app alleen als website-instelling?
+6. **Voorbeeldcontracten.** `hw_analyze_example_contract_with_ai()` wordt bij elke weergave aangeroepen. Ik heb nog niet gecontroleerd of het resultaat wordt gecachet. Als dat niet zo is, kost elke weergave in de app een AI-aanroep. Wil je dat ik dit eerst uitzoek of cache?
+7. **Wachtwoord vergeten.** Is het voldoende om de websitepagina in de externe browser te openen, of wil je een eigen endpoint?
+8. **Niet-gecommitte wijzigingen in de plugin.** Er staan wijzigingen klaar in `api-auth.php`, `helpers.php`, `shortcodes-account.php` en `profile-account.css`. Wil je die eerst zelf committen voordat ik in fase 2 in dezelfde bestanden ga werken?
+9. **Naamgeving.** Je noemde `api-routes-contracts.php` als voorbeeld, maar dat bestand bestaat nog niet. Ik ga ervan uit dat je bedoelt: nieuwe bestanden per domein in dezelfde stijl als `api-routes-account.php` en `api-routes-dashboard.php` (dus `api-routes-financial.php`, `api-routes-contracts.php`, enz.), geladen in `horecawaarheid-plugin.php`. Klopt dat?
