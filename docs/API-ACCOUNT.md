@@ -211,25 +211,17 @@ De app wist na een 200 zelf zijn lokale tokens en toont de bevestiging.
 
 ---
 
-## Wat de app moet aanpassen
+## Hoe de app dit gebruikt
 
-1. **2FA bij verwijderen.**
-   - Vang 400 `hw_account_delete_2fa_required` af.
-   - Toon een invoerveld voor de code en bewaar `data.challenge_token`.
-   - Stuur daarna `password`, `confirm_email`, `challenge_token` en `code` mee.
-   - Bij `hw_2fa_*` met `restart_two_factor: true`: vraag een nieuwe code aan.
+Gebouwd in `src/api/account.ts`, `src/api/http.ts` en `src/pages/DeleteAccountPage.tsx`, met tests in `src/api/account.test.ts` en `src/pages/DeleteAccountPage.test.tsx`.
 
-   Nu toont de app bij 2FA-gebruikers alleen de melding, en kunnen die hun account in de app niet verwijderen.
-2. **Preview.**
-   - Roep `GET /account/delete-preview` aan bij het openen van het verwijderscherm.
-   - Verberg het formulier als `can_delete` `false` is.
-   - Bij `blocked_reason` `minimum_term_active`: toon de einddatum (`blocked_until`) en dat de klant kan opzeggen, of, bij `cancellation_requested: true`, dat het abonnement op die datum stopt.
-   - Kondig het codeveld aan als `two_factor_required` `true` is.
-3. **409 afvangen.** Komt `hw_account_delete_minimum_term_active` toch terug (bijvoorbeeld omdat de preview oud was), toon dan dezelfde melding als bij de preview. Het 200-antwoord heeft geen `minimum_term` meer.
-4. **Types.**
-   - Voeg in `src/api/types.ts` de nieuwe codes toe: `hw_account_delete_2fa_required`, `hw_account_delete_admin_forbidden`, `hw_account_delete_billing_failed`, `hw_account_delete_minimum_term_active` en `hw_account_delete_failed`.
-   - Voeg ook de velden `data.challenge_token`, `data.restart_two_factor`, `data.blocked_reason`, `data.blocked_until` en `data.minimum_term` toe, en in de preview `blocked_until` en `minimum_term.cancellation_requested`.
-   - `ApiError` in `src/api/http.ts` neemt `data.challenge_token` en `data.restart_two_factor` nog niet over.
+1. **Preview.** Het verwijderscherm roept eerst `GET /account/delete-preview` aan.
+   - Is `can_delete` `false`, dan staat er geen formulier maar een melding. Bij `minimum_term_active` toont die de einddatum, de resterende termijnen en een knop om op de website op te zeggen. Bij `cancellation_requested: true` staat er wanneer het abonnement stopt.
+   - Is `two_factor_required` `true`, dan kondigt het formulier de code aan.
+   - Geeft een oudere server 404 op de preview, dan toont de app gewoon het formulier.
+2. **2FA.** Na 400 `hw_account_delete_2fa_required` vraagt het scherm de code en stuurt het `password`, `confirm_email`, `challenge_token` en `code` opnieuw mee. Een foute code (`restart_two_factor: false`) mag opnieuw; bij `restart_two_factor: true` vraagt de gebruiker een nieuwe code aan.
+3. **409.** Komt `hw_account_delete_minimum_term_active` toch terug (bijvoorbeeld omdat de preview oud was), dan schakelt het scherm naar dezelfde melding als bij de preview.
+4. **ApiError** neemt `challengeToken`, `restartTwoFactor` en `deleteBlock` (reden, einddatum, minimumtermijn) over uit `data`.
 5. **Registreren:** de melding "Er bestaat al een account met dit e-mailadres" komt niet meer. Hier hoeft niets te veranderen.
 
 ---

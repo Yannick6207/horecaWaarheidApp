@@ -51,6 +51,9 @@ Wat al automatisch getest is, staat onderaan. Vink per platform af.
 | 18 | Account verwijderen (dashboard → onderaan): een fout wachtwoord geeft een melding; na verwijderen volgt de bevestiging, ben je uitgelogd en is het token weg uit de veilige opslag. *Vereist `/account/delete`.* | ☐ | ☐ | ☐ |
 | 19 | Na verwijderen werkt een tweede apparaat met hetzelfde account niet meer (bij de volgende refresh: terug naar het loginscherm) | ☐ | ☐ | ☐ |
 | 20 | Zolang de endpoints ontbreken: registreren en verwijderen tonen "nog niet beschikbaar" met een link naar de website | ☐ | ☐ | ☐ |
+| 21 | Account verwijderen met 2FA aan: het formulier kondigt de code aan; na "Verder met verificatiecode" komt er een mail en een codeveld; met de juiste code is het account verwijderd. Een foute code geeft een melding; "Nieuwe code aanvragen" stuurt een nieuwe mail | ☐ | ☐ | ☐ |
+| 22 | Account met een lopende minimumtermijn: het verwijderscherm toont de einddatum en de knop "Abonnement opzeggen op de website", en geen formulier. De knop opent de pagina Mijn abonnement op de website | ☐ | ☐ | ☐ |
+| 23 | Hetzelfde account na opzeggen: het scherm zegt dat het abonnement op de einddatum stopt, zonder opzegknop | ☐ | ☐ | ☐ |
 
 ¹ In de browser bewaart dev-modus het token tot je het tabblad sluit; een productie-webbuild bewaart het alleen in het geheugen. Na sluiten moet je dus opnieuw inloggen. Dat is de bedoeling.
 ² In de browser loopt alles via de Vite-proxy (dezelfde origin), dus daar is geen CORS.
@@ -71,7 +74,7 @@ Wat al automatisch getest is, staat onderaan. Vink per platform af.
 
 ## Al automatisch getest (17-12-2026)
 
-- **Vitest (88 tests), ook registreren, verwijderen en meldingen per veld:**
+- **Vitest (102 tests), ook registreren, verwijderen (met 2FA en minimumtermijn) en meldingen per veld:**
   - single-flight refresh;
   - rotatie (het nieuwe refresh token direct opgeslagen);
   - 401 → refresh → één nieuwe poging → logout;
