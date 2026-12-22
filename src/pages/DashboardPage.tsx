@@ -228,6 +228,11 @@ function Dashboard({
                   </li>
                 ))}
               </ul>
+              <div className="button-row">
+                <Link className="button button-secondary" to="/adviezen">
+                  Alle adviezen
+                </Link>
+              </div>
             </section>
           )}
         </>

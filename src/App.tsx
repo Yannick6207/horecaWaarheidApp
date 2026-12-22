@@ -3,6 +3,7 @@ import { AppLayout } from './components/AppLayout'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { PublicOnlyRoute } from './components/PublicOnlyRoute'
 import { AccountDeletedPage } from './pages/AccountDeletedPage'
+import { AdvicePage } from './pages/AdvicePage'
 import { ChatPage } from './pages/ChatPage'
 import { ContractDetailPage } from './pages/ContractDetailPage'
 import { ContractUploadPage } from './pages/ContractUploadPage'
@@ -34,6 +35,7 @@ export default function App() {
           <Route path="/contracten/voorbeelden/:key/document" element={<ContractDocumentPage />} />
           <Route path="/contracten/:id" element={<ContractDetailPage />} />
           <Route path="/contracten/:id/document" element={<ContractDocumentPage />} />
+          <Route path="/adviezen" element={<AdvicePage />} />
           <Route path="/chat" element={<ChatPage />} />
         </Route>
         <Route path="/account-verwijderen" element={<DeleteAccountPage />} />
