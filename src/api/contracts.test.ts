@@ -171,4 +171,62 @@ describe('contracten-API', () => {
     expect(contractFileError({ name: 'leeg.txt', size: 0 })).toBe('Upload een bestand van maximaal 10 MB.')
     expect(contractFileError({ name: 'contract.docx', size: 10 * 1024 * 1024 })).toBeNull()
   })
+
+  it('preview: GET /contracts/{id}/preview geeft de bytes, met Bearer-token', async () => {
+    const fetchMock = mockFetch()
+    const bytes = new TextEncoder().encode('%PDF-1.4 test')
+    fetchMock.mockResolvedValueOnce(new Response(bytes, { status: 200, headers: { 'Content-Type': 'application/pdf' } }))
+
+    const data = await contractsApi.preview(12)
+
+    const call = fetchMock.mock.calls[0]
+    expect(url(call)).toBe(`${BASE}/contracts/12/preview`)
+    expect(auth(call)).toBe('Bearer hwa_old')
+    expect(call[1]?.credentials).toBe('omit')
+    expect(new TextDecoder().decode(data)).toBe('%PDF-1.4 test')
+  })
+
+  it('preview: een fout (422 voor een TXT) blijft JSON en wordt een ApiError', async () => {
+    const fetchMock = mockFetch()
+    fetchMock.mockResolvedValueOnce(
+      json(422, { code: 'hw_contract_preview_unavailable', message: 'Voor dit bestandstype is geen preview beschikbaar.', data: { status: 422 } }),
+    )
+    const err = (await contractsApi.preview(12).catch((e: unknown) => e)) as ApiError
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err.status).toBe(422)
+    expect(err.code).toBe('hw_contract_preview_unavailable')
+  })
+
+  it('preview na 401: één refresh en dan de bytes', async () => {
+    const fetchMock = mockFetch()
+    fetchMock
+      .mockResolvedValueOnce(json(401, expired))
+      .mockResolvedValueOnce(json(200, tokenPair(1)))
+      .mockResolvedValueOnce(new Response(new TextEncoder().encode('%PDF'), { status: 200 }))
+
+    const data = await contractsApi.preview(12)
+
+    expect(url(fetchMock.mock.calls[1])).toBe(`${BASE}/auth/refresh`)
+    expect(auth(fetchMock.mock.calls[2])).toBe('Bearer hwa_new1')
+    expect(new TextDecoder().decode(data)).toBe('%PDF')
+  })
+
+  it('voorbeelden: lijst (altijd een array), detail en PDF op de juiste routes', async () => {
+    const fetchMock = mockFetch()
+    fetchMock
+      .mockResolvedValueOnce(json(200, {}))
+      .mockResolvedValueOnce(json(200, { example: { key: 'goed' }, analysis: {} }))
+      .mockResolvedValueOnce(new Response(new TextEncoder().encode('%PDF'), { status: 200 }))
+
+    expect(await contractsApi.examples()).toEqual([])
+    await contractsApi.example('goed')
+    await contractsApi.examplePreview('goed')
+
+    expect(fetchMock.mock.calls.map((c) => url(c))).toEqual([
+      `${BASE}/contracts/examples`,
+      `${BASE}/contracts/examples/goed`,
+      `${BASE}/contracts/examples/goed/preview`,
+    ])
+  })
 })
+

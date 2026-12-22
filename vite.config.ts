@@ -18,6 +18,17 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    build: {
+      rollupOptions: {
+        output: {
+          // De pdf.js-worker is een .mjs-bestand. De iOS-assethandler van Capacitor
+          // kent die extensie niet altijd en geeft dan application/octet-stream,
+          // wat een module-worker weigert. Met .js klopt het type overal.
+          assetFileNames: (asset) =>
+            asset.names.some((name) => name.endsWith('.mjs')) ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash][extname]',
+        },
+      },
+    },
     server: {
       proxy: {
         // In dev praat de browser alleen met de Vite-server (zelfde origin, dus geen

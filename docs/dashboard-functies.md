@@ -45,8 +45,8 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 | 5 | Analysestatus, herstel na onderbroken upload | `wp_ajax_*` + nonce | **Ja**: `GET /contracts/{id}/status`, `GET /contracts/recover?upload_token=` (stap 4) |
 | 6 | Contract opnieuw analyseren | `wp_ajax_hw_contract_reanalyse` / `admin_post_*` + nonce | **Ja** (stap 3): `POST /contracts/{id}/reanalyse` |
 | 7 | Contract verwijderen | `admin_post_hw_contract_delete` + nonce in URL | **Ja** (stap 3): `POST /contracts/{id}/delete` |
-| 8 | Contract bekijken (preview) | `admin_post_hw_contract_privacy_view` + nonce | Nee |
-| 9 | Voorbeeldcontracten | shortcode (GET) + `admin_post_*` preview | Nee |
+| 8 | Contract bekijken (preview) | `admin_post_hw_contract_privacy_view` + nonce | **Ja** (stap 5): `GET /contracts/{id}/preview` |
+| 9 | Voorbeeldcontracten | shortcode (GET) + `admin_post_*` preview | **Ja** (stap 5): `GET /contracts/examples`, `/contracts/examples/{key}` (+ `/preview`) |
 | 10 | Adviezen | shortcode (GET) | Nee (alleen top 3 in `/dashboard`) |
 | 11 | Rapporten | shortcode (GET) | Nee |
 | 12 | Export (PDF/KPI-PDF/XLS/CSV/JSON, mailen) | `init`-hook op `?hw_export=1` + nonce | Nee |
@@ -162,7 +162,11 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **In:** `contract_id`.
 - **Uit:** het document inline (PDF) voor de eigenaar.
 - **Aanroep nu:** `admin_post_hw_contract_privacy_view` + nonce in de URL.
-- **Bearer-endpoint:** nee.
+- **Bearer-endpoint:** **ja** (stap 5), `GET /contracts/{id}/preview` (`includes/api/api-routes-contracts.php`, antwoord via `HW_API_File_Response` in `api-file-response.php`):
+  - alleen voor de eigenaar; ook een beheerder krijgt voor een contract van een ander 404 (de app toont altijd het origineel, nooit de geredigeerde supportversie)
+  - de PDF inline met `Cache-Control: no-store`; zelfde bestandskeuze en DOCX-naar-PDF-conversie als de website
+  - **Afwijkend:** een TXT-contract heeft geen preview: 422 `hw_contract_preview_unavailable`. 404 `hw_contract_file_missing` als het bestand ontbreekt, 500 `hw_contract_preview_failed` als de conversie mislukt.
+- **In de app:** `src/pages/ContractDocumentPage.tsx` (`/contracten/:id/document`), geopend met de knop "Document bekijken" op het detailscherm. De PDF wordt in de app getekend met pdf.js (`src/lib/pdfRender.ts`, legacy-build, lazy geladen in een eigen chunk, canvassen zonder tekst-, annotatie- of scriptinglaag) via `src/components/PdfViewer.tsx`. Geen native viewer en geen download: de bytes blijven in het geheugen. Bij 404 en 422 geen knop "Opnieuw proberen". Test: `tests/api-contracts-preview-smoke.php`.
 
 ## 9. Voorbeeldcontracten
 
@@ -172,7 +176,13 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **In:** `hw_example_contract` = `goed` of `slecht`.
 - **Uit:** dezelfde analysestructuur als bij functie 3, plus het voorbeeld-PDF.
 - **Aanroep nu:** shortcode (GET) en `admin_post` voor de preview.
-- **Bearer-endpoint:** nee.
+- **Bearer-endpoint:** **ja** (stap 5):
+  - `GET /contracts/examples`: `key`, `title`, `label`, `description`, `tone` per voorbeeld
+  - `GET /contracts/examples/{key}`: `example` plus `analysis` (dezelfde vorm als `GET /contracts/{id}`); 404 `hw_example_contract_not_found`
+  - `GET /contracts/examples/{key}/preview`: het voorbeeld-PDF
+  - **Cache:** de analyse wordt 30 dagen bewaard per voorbeeld, analysediepte, model en bestandsversie, en gedeeld met de website. Alleen de eerste weergave kost een Claude-aanroep; een mislukte analyse wordt niet bewaard. Een voorbeeld telt niet mee voor de analyselimiet.
+  - **Afwijkend:** de API geeft voor een voorbeeld altijd het originele PDF, ook aan medewerkers. De website redigeert de preview voor support; bij een voorbeeld staan geen persoonsgegevens, dus dat is in de app niet nodig.
+- **In de app:** kaart "Voorbeeldcontracten" op `ContractsPage.tsx` (verborgen als het laden mislukt), `src/pages/ExampleContractPage.tsx` (`/contracten/voorbeelden/:key`, analyse via `src/components/ContractAnalysisView.tsx`, gedeeld met het detailscherm) en het document via `ContractDocumentPage.tsx` (`/contracten/voorbeelden/:key/document`).
 
 ## 10. Adviezen
 
@@ -327,15 +337,15 @@ Alle endpoints onder `/horecawaarheid/v1/`, met `hw_api_require_bearer_user`, ei
 Oorspronkelijk plan:
 - ~~`GET /financial/entries`~~, ~~`GET /financial/entries/{id}`~~, `POST /financial/entries`, ~~`DELETE /financial/daily/{date}`~~, `POST /financial/preview`
 
-**Contracten: lijst, detail, status, opnieuw analyseren en verwijderen klaar (stap 3); uploaden en herstel klaar (stap 4).** Tests: `tests/api-contracts-smoke.php` en `tests/api-contracts-upload-smoke.php`; schermen: `ContractsPage.tsx`, `ContractDetailPage.tsx` en `ContractUploadPage.tsx`. Verwijderen is `POST /contracts/{id}/delete` in plaats van `DELETE /contracts/{id}`. Uploaden geeft 202 en analyseert via cron in plaats van synchroon. Nog open:
+**Contracten: klaar.** Lijst, detail, status, opnieuw analyseren en verwijderen in stap 3; uploaden en herstel in stap 4; preview en voorbeelden in stap 5. Tests: `tests/api-contracts-smoke.php`, `tests/api-contracts-upload-smoke.php` en `tests/api-contracts-preview-smoke.php`; schermen: `ContractsPage.tsx`, `ContractDetailPage.tsx`, `ContractUploadPage.tsx`, `ContractDocumentPage.tsx` en `ExampleContractPage.tsx`. Verwijderen is `POST /contracts/{id}/delete` in plaats van `DELETE /contracts/{id}`. Uploaden geeft 202 en analyseert via cron in plaats van synchroon. De preview van een TXT-contract geeft 422. Alleen de documentscanner (stap 4b) staat nog open.
 - ~~`GET /contracts`~~, ~~`GET /contracts/{id}`~~
 - ~~`POST /contracts` (multipart)~~
 - ~~`GET /contracts/{id}/status`~~
 - ~~`GET /contracts/recover?upload_token=`~~
 - ~~`POST /contracts/{id}/reanalyse`~~
 - ~~`DELETE /contracts/{id}`~~
-- `GET /contracts/{id}/preview`: originele preview als binair bestand, alleen voor de eigenaar
-- `GET /contracts/examples` en `GET /contracts/examples/{key}` (+ `/preview`)
+- ~~`GET /contracts/{id}/preview`: originele preview als binair bestand, alleen voor de eigenaar~~
+- ~~`GET /contracts/examples` en `GET /contracts/examples/{key}` (+ `/preview`)~~
 
 **Adviezen:**
 - `GET /advice?period=latest|week|month`
@@ -364,7 +374,7 @@ Oorspronkelijk plan:
 3. **Contracten: lijst, detail, status, opnieuw analyseren, verwijderen.** Eerst de leesroutes, daarna de mutaties.
 4. **Contract uploaden (multipart).** Met de beslissing over de camera (open vraag 1). Klaar, met bestand kiezen.
    - 4b. **Documentscanner** (scan + OCR op het toestel + PDF met tekstlaag). Zie open vraag 1.
-5. **Contract-preview en voorbeeldcontracten.**
+5. **Contract-preview en voorbeeldcontracten.** Klaar: pdf.js in de app, en een gedeelde cache voor de voorbeeldanalyse (open vraag 6).
 6. **Adviezen.** Kleine refactor (periode als argument in plaats van `$_GET`).
 7. **Rapporten.** Refactor van het view model (data los van SVG).
 8. **Export en mail.** Afhankelijk van 7. CSV en XLS moeten de inhoud kunnen teruggeven.
@@ -390,6 +400,8 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
 4. **Liveberekening bij financiële invoer.** Mijn voorstel is `POST /financial/preview` (server rekent, de app debouncet), zodat er geen derde kopie van de formules komt. Het nadeel is dat dit offline niet werkt. Akkoord?
 5. **Sessietime-out (beveiliging).** Die instelling geldt nu voor de websitesessie. Moet die in de app ook de levensduur van de tokens beperken, of tonen we hem in de app alleen als website-instelling?
 6. **Voorbeeldcontracten.** `hw_analyze_example_contract_with_ai()` wordt bij elke weergave aangeroepen. Ik heb nog niet gecontroleerd of het resultaat wordt gecachet. Als dat niet zo is, kost elke weergave in de app een AI-aanroep. Wil je dat ik dit eerst uitzoek of cache?
+
+   **Antwoord (21-12-2026):** er was geen cache; elke weergave op de website kostte een Claude-aanroep. In stap 5 is een cache toegevoegd (30 dagen, per voorbeeld, analysediepte, model en bestandsversie), gedeeld door de website en de app. Een fout wordt niet gecachet.
 7. **Wachtwoord vergeten.** Is het voldoende om de websitepagina in de externe browser te openen, of wil je een eigen endpoint?
 8. **Niet-gecommitte wijzigingen in de plugin.** Er staan wijzigingen klaar in `api-auth.php`, `helpers.php`, `shortcodes-account.php` en `profile-account.css`. Wil je die eerst zelf committen voordat ik in fase 2 in dezelfde bestanden ga werken?
 9. **Naamgeving.** Je noemde `api-routes-contracts.php` als voorbeeld, maar dat bestand bestaat nog niet. Ik ga ervan uit dat je bedoelt: nieuwe bestanden per domein in dezelfde stijl als `api-routes-account.php` en `api-routes-dashboard.php` (dus `api-routes-financial.php`, `api-routes-contracts.php`, enz.), geladen in `horecawaarheid-plugin.php`. Klopt dat?

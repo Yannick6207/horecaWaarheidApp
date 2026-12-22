@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { contractsApi, type ContractSummary, type ContractsList } from '../api/contracts'
+import { contractsApi, type ContractSummary, type ContractsList, type ExampleContract } from '../api/contracts'
 import { isApiError } from '../api/http'
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import { sitePage } from '../config'
@@ -67,6 +67,8 @@ export function ContractsPage() {
       )}
 
       {load.kind === 'ready' && <Contracts data={load.data} />}
+
+      <Examples />
     </main>
   )
 }
@@ -112,6 +114,44 @@ function Contracts({ data }: { data: ContractsList }) {
         )}
       </section>
     </>
+  )
+}
+
+/** Voorbeeldcontracten. Lukt het laden niet, dan blijft dit blok weg (het is geen kernfunctie). */
+function Examples() {
+  const [examples, setExamples] = useState<ExampleContract[]>([])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    contractsApi
+      .examples(controller.signal)
+      .then(setExamples)
+      .catch(() => setExamples([]))
+    return () => controller.abort()
+  }, [])
+
+  if (examples.length === 0) return null
+
+  return (
+    <section className="card">
+      <h2>Voorbeeldcontracten</h2>
+      <p className="muted">Bekijk wat de contractcontrole oplevert bij een goed en een risicovol contract.</p>
+      <ul className="list">
+        {examples.map((example) => (
+          <li key={example.key}>
+            <Link className="contract-row" to={`/contracten/voorbeelden/${example.key}`}>
+              <span className="contract-row-main">
+                <strong>{example.title}</strong>
+                <span className="list-sub">{example.description}</span>
+              </span>
+              <span className="contract-row-badges">
+                <span className={`badge ${example.tone === 'red' ? 'tone-red' : 'tone-green'}`}>{example.label}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

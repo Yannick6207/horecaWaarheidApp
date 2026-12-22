@@ -51,13 +51,28 @@ export async function refreshSessionIfNeeded(): Promise<void> {
 
 /** Een request naar de API met het access token. Gebruik dit niet voor /auth/*. */
 export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  return parse<T>(await authorizedSend(path, opts)) // gooit een ApiError bij een niet-2xx-status
+}
+
+/**
+ * Een binair antwoord (bijv. een PDF), met dezelfde token- en 401-afhandeling.
+ * Een fout komt als JSON en wordt een ApiError.
+ */
+export async function apiRequestBinary(path: string, opts: RequestOptions = {}): Promise<ArrayBuffer> {
+  const response = await authorizedSend(path, opts)
+  if (!response.ok) return parse<never>(response)
+  return response.arrayBuffer()
+}
+
+/** Verstuurt met het access token; bij een 401 één refresh en precies één nieuwe poging. */
+async function authorizedSend(path: string, opts: RequestOptions): Promise<Response> {
   if (path.startsWith('/auth/')) {
     throw new Error('apiRequest: gebruik auth/session.ts voor /auth/-endpoints')
   }
 
   const sentToken = await ensureAccessToken()
   const first = await send(path, opts, sentToken)
-  if (first.status !== 401) return parse<T>(first)
+  if (first.status !== 401) return first
 
   // 401: één refresh. Heeft een ander request het token intussen al ververst,
   // dan meteen opnieuw proberen met dat nieuwe token (geen tweede refresh).
@@ -74,7 +89,7 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Pr
   // Precies één nieuwe poging.
   const retry = await send(path, opts, getAccessToken())
   if (retry.status === 401) await logout()
-  return parse<T>(retry) // gooit een ApiError bij een niet-2xx-status
+  return retry
 }
 
 export const api = {

@@ -7,10 +7,12 @@
  * - GET  /contracts/{id}/status      analysestatus (om te pollen)
  * - POST /contracts/{id}/reanalyse   opnieuw analyseren (202, de server werkt op de achtergrond)
  * - POST /contracts/{id}/delete      naar de prullenbak
+ * - GET  /contracts/{id}/preview     het eigen document als PDF (binair)
+ * - GET  /contracts/examples[/{key}[/preview]]  voorbeeldcontracten, analyse en PDF
  *
  * Alleen met het Bearer-token. Een contract van iemand anders geeft 404.
  */
-import { apiRequest } from './client'
+import { apiRequest, apiRequestBinary } from './client'
 import { isApiError } from './http'
 import type { Subscription } from './types'
 
@@ -107,6 +109,21 @@ export interface ContractStatus {
   status: AnalysisStatus
   error: string
   analyzed_at: string | null
+}
+
+/** Een voorbeeldcontract (goed of risicovol) om te zien wat de analyse oplevert. */
+export interface ExampleContract {
+  key: string
+  title: string
+  label: string
+  description: string
+  /** green of red */
+  tone: string
+}
+
+export interface ExampleContractDetail {
+  example: ExampleContract
+  analysis: ContractAnalysis
 }
 
 /** Antwoord van POST /contracts en GET /contracts/recover. */
@@ -229,6 +246,27 @@ export const contractsApi = {
       }
       throw error
     }
+  },
+
+  /** GET /contracts/{id}/preview: de PDF-bytes. 422 hw_contract_preview_unavailable voor een TXT. */
+  preview(id: number, signal?: AbortSignal): Promise<ArrayBuffer> {
+    return apiRequestBinary(`/contracts/${id}/preview`, { signal })
+  },
+
+  /** GET /contracts/examples */
+  async examples(signal?: AbortSignal): Promise<ExampleContract[]> {
+    const data = await apiRequest<{ examples?: unknown } | null>('/contracts/examples', { signal })
+    return list<ExampleContract>(data?.examples)
+  },
+
+  /** GET /contracts/examples/{key}. De eerste keer kan dit even duren (de analyse wordt daarna bewaard). */
+  example(key: string, signal?: AbortSignal): Promise<ExampleContractDetail> {
+    return apiRequest<ExampleContractDetail>(`/contracts/examples/${encodeURIComponent(key)}`, { signal })
+  },
+
+  /** GET /contracts/examples/{key}/preview: de PDF-bytes. */
+  examplePreview(key: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+    return apiRequestBinary(`/contracts/examples/${encodeURIComponent(key)}/preview`, { signal })
   },
 
   /** POST /contracts/{id}/delete */

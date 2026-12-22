@@ -9,7 +9,7 @@ import { ContractsPage } from './ContractsPage'
 
 vi.mock('../api/contracts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/contracts')>()),
-  contractsApi: { list: vi.fn(), detail: vi.fn(), status: vi.fn(), reanalyse: vi.fn(), remove: vi.fn() },
+  contractsApi: { list: vi.fn(), examples: vi.fn(), detail: vi.fn(), status: vi.fn(), reanalyse: vi.fn(), remove: vi.fn() },
 }))
 vi.mock('../native/openExternal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../native/openExternal')>()),
@@ -63,6 +63,7 @@ async function mount(state?: unknown) {
         <Routes>
           <Route path="/contracten" element={<ContractsPage />} />
           <Route path="/contracten/nieuw" element={<p>Upload geopend</p>} />
+          <Route path="/contracten/voorbeelden/:key" element={<p>Voorbeeld geopend</p>} />
           <Route path="/contracten/:id" element={<p>Detail geopend</p>} />
         </Routes>
       </MemoryRouter>,
@@ -86,6 +87,7 @@ async function click(el: HTMLElement) {
 
 beforeEach(() => {
   api.list.mockReset()
+  api.examples.mockReset().mockResolvedValue([])
   vi.mocked(openExternal).mockReset().mockResolvedValue(undefined)
 })
 
@@ -176,5 +178,27 @@ describe('ContractsPage', () => {
     api.list.mockResolvedValueOnce(list({ contracts: [contract(1, { name: 'Huur pand' })] }))
     await click(button('Opnieuw proberen'))
     expect(text()).toContain('Huur pand')
+  })
+
+  it('voorbeeldcontracten: een kaart met een link per voorbeeld', async () => {
+    api.list.mockResolvedValueOnce(list({ contracts: [contract(1)] }))
+    api.examples.mockResolvedValueOnce([
+      { key: 'goed', title: 'Goede arbeidsovereenkomst', label: 'Goede voorwaarden', description: 'Heldere afspraken.', tone: 'green' },
+      { key: 'slecht', title: 'Risicovolle arbeidsovereenkomst', label: 'Verborgen risico’s', description: 'Onduidelijk salaris.', tone: 'red' },
+    ])
+    await mount()
+    expect(text()).toContain('Voorbeeldcontracten')
+    expect(container.querySelector('a[href="/contracten/voorbeelden/slecht"] .badge.tone-red')?.textContent).toBe('Verborgen risico’s')
+    await click(container.querySelector<HTMLAnchorElement>('a[href="/contracten/voorbeelden/goed"]')!)
+    expect(text()).toContain('Voorbeeld geopend')
+  })
+
+  it('voorbeelden laden mislukt: geen kaart, de lijst werkt gewoon', async () => {
+    api.list.mockResolvedValueOnce(list({ contracts: [contract(1, { name: 'Huur pand' })] }))
+    api.examples.mockRejectedValueOnce(new ApiError(0, 'network_error', 'Geen verbinding met de server.'))
+    await mount()
+    expect(text()).toContain('Huur pand')
+    expect(text()).not.toContain('Voorbeeldcontracten')
+    expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 })
