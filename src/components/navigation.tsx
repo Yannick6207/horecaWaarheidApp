@@ -75,6 +75,12 @@ const icons = {
       <circle cx="18" cy="18" r="2" />
     </svg>
   ),
+  subscription: (
+    <svg {...iconProps}>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3 10h18M7 15h4" />
+    </svg>
+  ),
   chat: (
     <svg {...iconProps}>
       <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12Z" />
@@ -95,6 +101,7 @@ export const MORE_ITEMS: MoreItem[] = [
   { to: '/rapporten', label: 'Rapporten', icon: icons.reports, wideOnly: true, description: 'Trends, grafiek en exporteren' },
   { to: '/profiel', label: 'Bedrijfsprofiel', icon: icons.profile, wideOnly: true, description: 'Bedrijfsgegevens en KPI-richtlijnen' },
   { to: '/instellingen', label: 'Instellingen', icon: icons.settings, wideOnly: true, description: 'Meldingen, beveiliging en export' },
+  { to: '/abonnement', label: 'Abonnement', icon: icons.subscription, wideOnly: true, description: 'Status, verbruik, betalingen en facturen' },
 ]
 
 export const MORE_PATH = '/meer'

@@ -4,6 +4,7 @@ import { ProtectedRoute } from './components/ProtectedRoute'
 import { PublicOnlyRoute } from './components/PublicOnlyRoute'
 import { AccountDeletedPage } from './pages/AccountDeletedPage'
 import { AdvicePage } from './pages/AdvicePage'
+import { CancelSubscriptionPage } from './pages/CancelSubscriptionPage'
 import { ChatPage } from './pages/ChatPage'
 import { ContractDetailPage } from './pages/ContractDetailPage'
 import { ContractUploadPage } from './pages/ContractUploadPage'
@@ -20,6 +21,7 @@ import { ProfilePage } from './pages/ProfilePage'
 import { RegisterPage } from './pages/RegisterPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { SubscriptionPage } from './pages/SubscriptionPage'
 import { TwoFactorPage } from './pages/TwoFactorPage'
 
 export default function App() {
@@ -45,6 +47,8 @@ export default function App() {
           <Route path="/rapporten/export" element={<ExportPage />} />
           <Route path="/profiel" element={<ProfilePage />} />
           <Route path="/instellingen" element={<SettingsPage />} />
+          <Route path="/abonnement" element={<SubscriptionPage />} />
+          <Route path="/abonnement/opzeggen" element={<CancelSubscriptionPage />} />
           <Route path="/meer" element={<MorePage />} />
           <Route path="/chat" element={<ChatPage />} />
         </Route>

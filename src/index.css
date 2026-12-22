@@ -181,7 +181,8 @@ h2 {
 }
 
 .field input,
-.field select {
+.field select,
+.field textarea {
   font: inherit;
   font-weight: 400;
   font-size: 1rem; /* >= 16px voorkomt inzoomen op iOS */
@@ -196,13 +197,15 @@ h2 {
 
 .field input:focus-visible,
 .field select:focus-visible,
+.field textarea:focus-visible,
 .button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
 .field input:focus-visible,
-.field select:focus-visible {
+.field select:focus-visible,
+.field textarea:focus-visible {
   border-color: var(--primary);
   outline-offset: 0;
   outline-color: rgb(223 40 56 / 0.25);
@@ -666,6 +669,66 @@ a.button {
   display: block;
   height: 100%;
   background: var(--navy);
+}
+
+/* ---------- Abonnement ---------- */
+
+.field textarea {
+  resize: vertical;
+  min-height: 6rem;
+}
+
+.usage-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.usage-item .list-row {
+  padding: 0;
+  align-items: flex-start;
+}
+
+.usage-description {
+  display: block;
+  font-weight: 400;
+}
+
+.usage-warning .meter > span {
+  background: var(--orange);
+}
+
+.usage-reached .meter > span {
+  background: var(--red);
+}
+
+.history-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+}
+
+.history-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.65rem 0;
+}
+
+.history-row .list-row {
+  padding: 0;
+}
+
+.history-row strong + small {
+  display: block;
+}
+
+.pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9rem;
 }
 
 /* ---------- Navigatie: onderbalk op telefoon, zijbalk vanaf 900px ---------- */

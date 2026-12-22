@@ -55,11 +55,11 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 | 15 | Meldingen-instellingen | formulier-post + nonce | **Ja** (stap 10): `GET /settings`, `POST /settings/notifications` |
 | 16 | Beveiligingsinstellingen | formulier-post + nonce | **Ja** (stap 10): `GET /settings`, `POST /settings/security` |
 | 17 | Export-instellingen | formulier-post + nonce | **Ja** (stap 10): `GET /settings`, `POST /settings/export` |
-| 18 | Mijn abonnement (status, verbruik, betalingen) | shortcode (GET) | Deels: samenvatting zit in `/dashboard` |
-| 19 | Abonnement opzeggen | `admin_post_hw_subscription_cancel` + nonce | Nee |
+| 18 | Mijn abonnement (status, verbruik, betalingen) | shortcode (GET) | **Ja** (stap 11): `GET /subscription`, `GET /subscription/payments` |
+| 19 | Abonnement opzeggen | `admin_post_hw_subscription_cancel` + nonce | **Ja** (stap 11): `GET /subscription/cancel-preview`, `POST /subscription/cancel` |
 | 20 | Abonnement kiezen en afrekenen (Mollie) | `admin_post_*` + nonce, redirect naar Mollie | Nee |
 | 21 | Capaciteit-add-ons kopen of stoppen | `admin_post_*` + nonce, redirect naar Mollie | Nee |
-| 22 | Facturen (lijst, PDF downloaden, factuurgegevens) | shortcode + `admin_post_hw_invoice_download` + nonce | Nee |
+| 22 | Facturen (lijst, PDF downloaden, factuurgegevens) | shortcode + `admin_post_hw_invoice_download` + nonce | **Ja** (stap 11): `GET /invoices`, `GET /invoices/{id}/pdf` (factuurgegevens niet) |
 | 23 | Account verwijderen | `admin_post_hw_delete_account` + nonce | **Ja**: `/account/delete-preview`, `/account/delete` |
 | 24 | Login, 2FA, uitloggen, registreren | formulier-post | **Ja**: `/auth/*`, `/me` |
 | — | Backoffice/notities | `admin_post_*`, alleen `manage_options` | Nee, buiten scope (zie open vragen) |
@@ -293,7 +293,7 @@ Drie pagina's onder Instellingen op de website, in de app één scherm met drie 
 
 ### Navigatie op de telefoon (stap 10)
 
-De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **Meer**. Het scherm `/meer` (`src/pages/MorePage.tsx`) toont Adviezen, Rapporten, Bedrijfsprofiel en Instellingen; daar komt in stap 11 Abonnement bij. "Meer" staat aan op `/meer` en op de schermen eronder. Vanaf 900px staat alles in de zijbalk en is "Meer" verborgen. De lijsten staan in `src/components/navigation.tsx` (`NAV_ITEMS`, `MORE_ITEMS`). Adviezen stond eerst in de onderbalk en staat nu onder Meer (besluit 22-12-2026); het adviesblok op het dashboard linkt er nog steeds naar.
+De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **Meer**. Het scherm `/meer` (`src/pages/MorePage.tsx`) toont Adviezen, Rapporten, Bedrijfsprofiel, Instellingen en (sinds stap 11) Abonnement. "Meer" staat aan op `/meer` en op de schermen eronder. Vanaf 900px staat alles in de zijbalk en is "Meer" verborgen. De lijsten staan in `src/components/navigation.tsx` (`NAV_ITEMS`, `MORE_ITEMS`). Adviezen stond eerst in de onderbalk en staat nu onder Meer (besluit 22-12-2026); het adviesblok op het dashboard linkt er nog steeds naar.
 
 ## 18. Mijn abonnement
 
@@ -302,7 +302,15 @@ De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **M
 - **Bestanden:** `includes/subscriptions.php` (`hw_user_subscription_summary`, `hw_subscription_usage_items`, `hw_subscription_plans`), `includes/subscription-payments/customer-history.php` (`hw_my_subscription_shortcode`, `hw_get_user_payments_page`), `includes/capacity-addons.php` (`hw_capacity_addon_active_credits`).
 - **Uit:** plan, naam, status, bron, datums, verbruiksitems (gebruikt, limiet, resterend) en betalingen (gepagineerd, filterbaar).
 - **Aanroep nu:** shortcode (GET).
-- **Bearer-endpoint:** gedeeltelijk. `/dashboard` geeft `subscription` (plan, status, drie verbruikstellers). Datums, betalingen en add-ons ontbreken.
+- **Refactor (stap 11):** de gegevens van het blok Mijn abonnement staan nu in `hw_subscription_details()` (abonnement, samenvatting, labels, `can_cancel`), gedeeld door de pagina en de API. De pagina is byte voor byte gelijk gebleven.
+- **Bearer-endpoint:** **ja** (stap 11, `includes/api/api-routes-subscription.php`), alleen Bearer:
+  - `GET /subscription`: plan, naam, `plan_label`, status en `status_label`, bron, `amount_cents`/`amount_label` ("Prijs per maand"), periode, start, minimale looptijd, volgende betaling, automatische verlenging, `is_cancelled`, `active_until` (ISO 8601) en `active_until_label` (alleen als opgezegd), mandaatstatus, `can_cancel`, `usage[]` (met `usage_text` en `remaining_text`, de zinnen van de website) en `manage_url` (de abonnementenpagina).
+  - `GET /subscription/payments?page=&status=&plan=`: `items` (datum, pakket, bedrag, korting, status met `status_label` en `status_tone`, `reference` alleen als echte Mollie-referentie), `page`, `per_page` (10), `total`, `total_pages` en `filters` (statussen en pakketten die voorkomen).
+  - Test: `tests/api-subscription-smoke.php`.
+  - **Afwijkend:** de betaalreferentie alleen van de eigen gebruiker, zoals een klant hem op de website ziet; beheerders zien op de website ook interne referenties.
+- **In de app:** `src/api/subscription.ts` en `src/pages/SubscriptionPage.tsx` (`/abonnement`): de gegevens zoals op de website, het verbruik met balk (onbeperkt: geen balk), de waarschuwing bij 80% en het add-on-tegoed als tekst, de betalingsgeschiedenis en de facturen (functie 22), elk met statusfilter (betalingen ook per pakket), "Vorige"/"Volgende" en een eigen laad-, lege- en foutstatus. "Wijzigen" opent `manage_url` via `openExternal` (alleen een URL van de eigen website, anders de vaste abonnementenpagina); "Opzeggen" staat er alleen als `can_cancel`. Bereikbaar via de zijbalk (vanaf 900px), "Meer" op de telefoon en de knop "Mijn abonnement" op de abonnementskaart van het dashboard.
+  - **Afwijkend in de weergave:** filteren gebeurt meteen bij een keuze (geen knop "Filteren"). Bij een bereikte limiet toont de app niet de knoppen "Extra capaciteit kopen" en "Upgrade abonnement"; add-ons (functie 21) staan nog niet in de app (stap 12, open vraag 2), wijzigen kan via "Wijzigen".
+  - Let op: `GET /subscription` doet hetzelfde als de pagina en kan dus betaalrecords en facturen aanmaken (open vraag 15c).
 
 ## 19. Abonnement opzeggen
 
@@ -311,7 +319,12 @@ De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **M
 - **Uit:** de einddatum (`hw_subscription_active_until`) of een fout. Bij een minimumtermijn blijven de resterende betalingen staan.
 - **Limiet:** 5 per uur.
 - **Aanroep nu:** `admin_post_hw_subscription_cancel` + nonce.
-- **Bearer-endpoint:** nee.
+- **Refactor (stap 11):** de opzeglogica staat nu in `hw_cancel_user_subscription()` (incasso stoppen bij de provider, opzegging lokaal klaarzetten, add-on-verlengingen stoppen, mail), de gegevens van de opzegpagina in `hw_subscription_cancel_preview()` en het aantal resterende afschrijvingen in `hw_subscription_remaining_payments()`. Rate limit en nonce regelt de aanroeper. De pagina is byte voor byte gelijk gebleven.
+- **Bearer-endpoint:** **ja** (stap 11), alleen Bearer:
+  - `GET /subscription/cancel-preview`: `cancellable`, `reasons` (de zes redenen van de website), en als opzegbaar: naam, prijs, startdatum, `effective_at`/`effective_at_label`, `remaining_payments` en `confirmation` (`title`, `text`, `payments`: de teksten van de bevestigingsvraag op de website). Zonder betaald abonnement of als het al is opgezegd: `cancellable: false` met `message`.
+  - `POST /subscription/cancel` met `reason` en `note`: 200 met `message` ("Je abonnement is opgezegd en blijft actief tot …") en het nieuwe `subscription`. Fouten: 400 `hw_cancel_reason_required` (met `data.fields.reason`), 409 `hw_subscription_not_cancellable`, 429 `hw_api_rate_limited` (5 per uur, gedeeld met de website), 502 `hw_cancel_provider_failed`, 500 `hw_cancel_save_failed`.
+  - **Afwijkend:** opnieuw opzeggen geeft 409. De website zegt een al opgezegd abonnement opnieuw op (nieuwe mail, reden overschreven) en meldt zonder betaald abonnement toch "opgezegd" (open vraag 15a en b).
+- **In de app:** `src/pages/CancelSubscriptionPage.tsx` (`/abonnement/opzeggen`, via "Opzeggen" op Mijn abonnement): de gegevens, de reden (verplicht, met de melding van de website), de toelichting en een bevestigingsdialoog met de teksten uit `confirmation` ("Abonnement behouden" heeft de focus). Na opzeggen terug naar `/abonnement` met de melding van de server. Een 409 (bijv. intussen op de website opgezegd) toont de melding van de server in plaats van het formulier. "Terug" gaat naar Mijn abonnement; op de website gaat die knop naar de abonnementenpagina.
 
 ## 20. Abonnement kiezen en afrekenen
 
@@ -334,7 +347,13 @@ De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **M
 - **Bestanden:** `includes/subscription-invoices.php` (`hw_get_user_invoices_page`, `hw_user_can_view_invoice`, `hw_handle_invoice_download`, `hw_generate_invoice_pdf`, `hw_invoice_customer_meta`).
 - **Uit:** de factuurlijst (nummer, datum, bedrag excl. en incl. btw, betaalstatus, periode) en het PDF-bestand.
 - **Aanroep nu:** shortcode + `admin_post_hw_invoice_download` + nonce `hw_invoice_download_{id}`.
-- **Bearer-endpoint:** nee.
+- **Refactor (stap 11):** het pad van de PDF (zo nodig eerst aanmaken) staat nu in `hw_invoice_pdf_path()`, gedeeld door de download op de website en de API.
+- **Bearer-endpoint:** **ja** (stap 11), alleen Bearer:
+  - `GET /invoices?page=&status=`: `items` (factuurnummer, datum, periode, bedrag, status met `status_label`/`status_tone`), `page`, `per_page` (10), `total`, `total_pages` en `filters.statuses`.
+  - `GET /invoices/{id}/pdf`: de PDF als attachment met `Content-Disposition` (`<factuurnummer>.pdf`) en `Cache-Control: no-store`.
+  - **Afwijkend:** facturen alleen voor de eigenaar, anders 404. Op de website mogen beheerders en support (`hw_user_can_view_invoice`) ook andermans factuur openen.
+  - Factuurgegevens van de klant (`hw_invoice_customer_meta`) staan niet in de API; die worden bij het afrekenen ingevuld (functie 20).
+- **In de app:** in het blok Facturen op `/abonnement`: per factuur een knop "PDF" (op de telefoon "Delen") die `apiRequestFile` gebruikt en het bestand via `saveExport` opslaat of deelt, net als de export (functie 12).
 
 ## 23. Account verwijderen
 
@@ -391,12 +410,12 @@ Oorspronkelijk plan:
 **Instellingen: klaar (stap 10).** Test: `tests/api-settings-smoke.php`; scherm: `src/pages/SettingsPage.tsx`. POST in plaats van PUT; een ongeldige waarde geeft 400; `session_timeout` mag ontbreken.
 - ~~`GET /settings`, `PUT /settings/notifications`, `PUT /settings/security`, `PUT /settings/export`~~
 
-**Abonnement en facturen:**
-- `GET /subscription`: volledige samenvatting, verbruik en add-on-tegoed
-- `GET /subscription/payments?page=`
-- `GET /subscription/cancel-preview`: redenen, einddatum en of opzeggen mogelijk is
-- `POST /subscription/cancel`
-- `GET /invoices?page=`, `GET /invoices/{id}/pdf`
+**Abonnement en facturen: klaar (stap 11).** Test: `tests/api-subscription-smoke.php`; schermen: `src/pages/SubscriptionPage.tsx` en `src/pages/CancelSubscriptionPage.tsx`. Filters op status (en pakket bij betalingen) zijn erbij. Opnieuw opzeggen geeft 409; facturen alleen voor de eigenaar. Add-ons staan nog niet in de app.
+- ~~`GET /subscription`: volledige samenvatting, verbruik en add-on-tegoed~~
+- ~~`GET /subscription/payments?page=`~~
+- ~~`GET /subscription/cancel-preview`: redenen, einddatum en of opzeggen mogelijk is~~
+- ~~`POST /subscription/cancel`~~
+- ~~`GET /invoices?page=`, `GET /invoices/{id}/pdf`~~
 - Afrekenen en add-ons: afhankelijk van open vraag 2. Bijvoorbeeld `GET /subscription/plans` (alleen lezen) en de checkout via de website in de externe browser.
 
 ## Voorgestelde bouwvolgorde
@@ -412,7 +431,7 @@ Oorspronkelijk plan:
 8. **Export en mail.** Klaar: CSV, XLS en JSON geven de inhoud terug zoals de PDF-functies; opslaan/delen per platform (deelmenu op de telefoon, opslaan-venster in Tauri). Zie open vraag 12.
 9. **Bedrijfsprofiel.** Klaar, met de richtlijnen uit `hw_profile_guideline_rows()`. Zie open vraag 13.
 10. **Instellingen** (meldingen, beveiliging, export). Klaar, met de opslaglogica als functies die de website en de API delen, en een "Meer"-menu op de telefoon. Zie open vragen 5 en 14.
-11. **Abonnement: status, betalingen, facturen, opzeggen.**
+11. **Abonnement: status, betalingen, facturen, opzeggen.** Klaar, met de abonnements-, opzeg- en factuurlogica als functies die de website en de API delen. Zie open vraag 15.
 12. **Afrekenen en add-ons.** Pas na een besluit over open vraag 2.
 
 Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` → scherm in de app → commit.
@@ -471,3 +490,10 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
     - (c) **"Dagelijks overzicht"** en **"Wekelijks overzicht"** bestaan niet. Bij een andere frequentie dan Direct slaat `hw_maybe_send_kpi_warning_email()` de KPI-mail over (status `skipped_frequency`), en er is geen cron die later een overzicht stuurt. Wie Wekelijks kiest, krijgt dus nooit een KPI-mail.
     - (d) Zonder opgeslagen frequentie toont de pagina (en de app) **"Wekelijks overzicht"**, maar `hw_maybe_send_kpi_warning_email()` stuurt dan juist **direct** (lege waarde telt als direct). Pas na de eerste keer opslaan geldt Wekelijks echt, en dan krijgt de gebruiker geen mail meer (zie c).
     - (e) De toelichting bij **Loginmeldingen per e-mail** op de website ("Bewaar je voorkeur om bij nieuwe aanmeldingen een waarschuwing te ontvangen.") klinkt alsof er alleen een voorkeur wordt bewaard; de mail wordt wel echt verstuurd. De app zegt: "Ontvang een waarschuwing per e-mail bij elke nieuwe aanmelding, ook in de app."
+
+15. **Opvallend in de bestaande abonnementslogica (stap 11, niet aangepast).** De API geeft dezelfde gegevens als de website; alleen opnieuw opzeggen weigert de API (409). Wil je dat ik hier iets aan doe?
+    - (a) Zonder betaald abonnement (bijv. Free) geeft `hw_cancel_user_subscription()` "niets opgezegd" terug, maar `hw_handle_subscription_cancel` stuurt toch door naar Mijn abonnement met de melding "opgezegd" en een **lege datum**. Normaal komt niemand daar, want de opzegpagina toont dan geen formulier; alleen met een oud of zelfgemaakt formulier.
+    - (b) Een **al opgezegd** abonnement kan op de website **opnieuw opgezegd** worden: `hw_get_active_paid_subscription()` vindt het nog (status `pending_cancel`), dus de opzegpagina toont het formulier weer. Opnieuw opzeggen stuurt een nieuwe bevestigingsmail en overschrijft de eerste reden en toelichting.
+    - (c) **Mijn abonnement bekijken** maakt gegevens aan: `hw_ensure_user_subscription_history()` maakt zo nodig betaalrecords, facturen en factuurmails aan en kan Mollie aanroepen om de laatste betaling te synchroniseren. `GET /subscription` doet dat dus ook, bij elke keer dat de app het scherm opent. Een GET die schrijft en mails kan sturen, is onverwacht.
+    - (d) **"Prijs per maand"** komt uit de pakketconfiguratie (`hw_user_subscription_summary()`), niet uit wat de klant werkelijk betaalt. Met korting of een oude prijs klopt het niet: in de test staat er € 64,95 tegenover een betaling van € 49,00.
+    - (e) Na de opzegbevestiging toont de website **"blijft actief tot"** met de datum uit het abonnement (`hw_subscription_cancel_effective_at()`), niet uit de redirect (`hw_subscription_active_until` wordt niet gelezen). Is die datum leeg, dan staat er een lege datum (samen met (a)).
