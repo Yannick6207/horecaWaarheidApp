@@ -1136,3 +1136,150 @@ a.button {
 .priority-row {
   align-items: flex-start;
 }
+
+/* ---------- Rapporten ---------- */
+
+.report-kpis .figure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.report-kpis .badge {
+  white-space: normal;
+}
+
+.report-insight {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.report-insight .advice-reasons p {
+  color: var(--muted);
+}
+
+.report-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.report-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.chart-legend {
+  display: flex;
+  gap: 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.chart-legend li,
+.chart-readout-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.chart-key {
+  display: inline-block;
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.chart-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-chart svg {
+  width: 100%;
+  height: auto;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+
+.report-chart svg:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.chart-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.chart-baseline {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.chart-crosshair {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.chart-axis {
+  fill: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-point {
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-table th,
+.report-table td {
+  padding: 0.55rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.report-table th:first-child,
+.report-table thead th:first-child {
+  text-align: left;
+  font-weight: 600;
+}
+
+.report-table thead th {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* Rapporten staan op de telefoon niet in de onderbalk (te smal); wel in de zijbalk en via het dashboard. */
+@media (max-width: 899px) {
+  .nav-item-wide {
+    display: none;
+  }
+}

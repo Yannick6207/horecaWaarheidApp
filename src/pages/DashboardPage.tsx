@@ -147,6 +147,11 @@ function Dashboard({
                 </div>
               ))}
             </dl>
+            <div className="button-row">
+              <Link className="button button-secondary" to="/rapporten">
+                Rapporten en trends
+              </Link>
+            </div>
           </section>
 
           <section className="card">

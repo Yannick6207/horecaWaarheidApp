@@ -7,6 +7,8 @@ interface NavItem {
   to: string
   label: string
   icon: ReactNode
+  /** Alleen in de zijbalk (vanaf 900px); op de telefoon via het dashboard. */
+  wideOnly?: boolean
 }
 
 const iconProps = {
@@ -67,6 +69,17 @@ const NAV_ITEMS: NavItem[] = [
     ),
   },
   {
+    to: '/rapporten',
+    label: 'Rapporten',
+    wideOnly: true,
+    icon: (
+      <svg {...iconProps}>
+        <path d="M3 3v18h18" />
+        <path d="m7 15 4-4 3 3 5-6" />
+      </svg>
+    ),
+  },
+  {
     to: '/chat',
     label: 'Assistent',
     icon: (
@@ -112,7 +125,7 @@ export function AppLayout() {
         <img className="brand-logo layout-nav-logo" src={logo} alt="Horecawaarheid" width={333} height={258} />
         <ul>
           {NAV_ITEMS.map((item) => (
-            <li key={item.to}>
+            <li key={item.to} className={item.wideOnly ? 'nav-item-wide' : undefined}>
               <NavLink to={item.to} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
                 {item.icon}
                 <span>{item.label}</span>

@@ -48,7 +48,7 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 | 8 | Contract bekijken (preview) | `admin_post_hw_contract_privacy_view` + nonce | **Ja** (stap 5): `GET /contracts/{id}/preview` |
 | 9 | Voorbeeldcontracten | shortcode (GET) + `admin_post_*` preview | **Ja** (stap 5): `GET /contracts/examples`, `/contracts/examples/{key}` (+ `/preview`) |
 | 10 | Adviezen | shortcode (GET) | **Ja** (stap 6): `GET /advice?period=latest\|week\|month` |
-| 11 | Rapporten | shortcode (GET) | Nee |
+| 11 | Rapporten | shortcode (GET) | **Ja** (stap 7): `GET /reports?period=week\|month\|quarter\|year&anchor=` |
 | 12 | Export (PDF/KPI-PDF/XLS/CSV/JSON, mailen) | `init`-hook op `?hw_export=1` + nonce | Nee |
 | 13 | AI-chat | REST | **Ja** (sinds stap 1 van fase 2): alle klantroutes |
 | 14 | Bedrijfsprofiel (bekijken, bewerken, richtlijnen) | formulier-post + nonce | Nee |
@@ -206,9 +206,15 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Bestanden:** `includes/shortcodes-history.php`, `includes/reports/report-view-model.php` (`hw_history_report_view_model`), `includes/reports/report-query.php` (`hw_build_report_rows`), `includes/reports/report-formatting.php` (`hw_report_growth`, periode-opties), `templates/reports/history.php`, `assets/js/reports.js` (alleen UI: menu's, animaties).
 - **In:** `hw_report_period`, `hw_report_anchor`. Voor opnieuw genereren: `hw_report_action=regenerate`, `hw_report`, `hw_report_nonce`.
 - **Uit:** rijen per periode (`periode`, `omzet`, `winst`, `marge`, `costs`, `personnel`, `has_data`), groeicijfers, inzichtkaarten, periode-opties, gegenereerd-op.
-- **Let op:** het view model leest `$_GET` en rekent ook SVG-grafiekcoördinaten uit. Voor de API is een kleine refactor nodig: parameters meegeven en de data scheiden van de SVG-opmaak. Geen nieuwe berekeningen.
-- **Aanroep nu:** shortcode (GET).
-- **Bearer-endpoint:** nee.
+- **Aanroep nu:** shortcode (GET). `hw_get_selected_report_period($period = null)` en `hw_get_selected_report_anchor($period, $options, $selected = null)` krijgen sinds stap 7 de keuze als argument en lezen `$_GET` alleen zonder argument (de website).
+- **Refactor (stap 7):** `hw_build_report_data($period, $anchor)` (`includes/reports/report-view-model.php`) bevat de rijen, de vergelijking met de vorige periode met data, groei, KPI's, inzichten, periode-opties en gegenereerd-op, zonder SVG, URL's of nonces. `hw_history_report_view_model()` bouwt daarop de SVG-coördinaten, export-URL's, exportkaarten en meldingen. De rapportpagina is byte-voor-byte gelijk gebleven (HTML vóór en na vergeleken voor week, maand, kwartaal, jaar, met een keuze en met een ongeldige periode).
+- **Opnieuw genereren:** op de website zet `?hw_report_action=regenerate` (met nonce en feature `export_pdf`) alleen de melding "Nieuwe versie wordt gegenereerd met de laatste cijfers." en de status "Wordt verwerkt" op de exportkaart. Er wordt niets gegenereerd of opgeslagen: de cijfers worden bij elke paginaweergave live berekend en de PDF bij het downloaden. De app heeft hier dus geen POST voor nodig; elke `GET /reports` is al de nieuwste versie.
+- **Bearer-endpoint:** **ja** (stap 7), `GET /reports?period=week|month|quarter|year&anchor=` (`includes/api/api-routes-reports.php`): `period`, `anchor`, `periods` (met de keuzes per periode in `anchors`, oudste eerst zoals op de website), `context` (rapport-, tabel- en grafieknaam), `has_data`, `comparison` (label, `has_previous_data`), `kpis` (key, label, waarde, formaat, `trend` met waarde/label/tone), `rows` (nieuwste eerst: key, label, short_label, `has_data`, omzet, kosten, nettowinst, winstmarge, personeelskosten, inkoopkosten, status), `insights` (key, tone, label, title, text, details, confidence) en `generated_at` (ISO 8601) plus `generated_at_label`.
+  - **Afwijkend:** een ongeldige periode geeft 400 `rest_invalid_param`; de website valt dan terug op `month`. Een onbekende `anchor` valt net als op de website terug op de nieuwste keuze; `anchor` in het antwoord zegt welke is gebruikt. Geen SVG-coördinaten en geen exportkaarten (vaste grootte, "Gedeeld met", tags en export-URL's); exporteren komt in stap 8.
+  - Geen feature-check en geen limiet: elke ingelogde gebruiker ziet rapporten, net als op de website.
+- **In de app:** `src/api/reports.ts` en `src/pages/ReportsPage.tsx` (`/rapporten`): periodekeuze (week, maand, kwartaal, jaar), keuzelijst met de concrete periode (nieuwste eerst), KPI's met groei, een eigen SVG-lijngrafiek van omzet en nettowinst (`src/components/ReportChart.tsx`, zonder library: één as met 0 als lijn, legenda, uitlezing bij aanwijzen/tikken en met de pijltjestoetsen), de analysekaarten met toelichting en de tabel. In de zijbalk (vanaf 900px) en via de knop "Rapporten en trends" op het dashboard; niet in de onderbalk op de telefoon (zes knoppen passen daar niet). Test: `tests/api-reports-smoke.php`.
+  - **Afwijkend in de weergave:** een periode zonder invoer toont in de tabel "Geen invoer" in plaats van de status van de website ("Risico", omdat de winst 0 is; zie open vraag 11). De betrouwbaarheidspercentages van de inzichten toont de app niet (zie open vraag 11).
+- **Let op bij het testen:** weekkosten tellen in het rapport op de maandag van hun week (`periode_startdatum`), niet op de invoerdatum. Kosten ingevoerd op dinsdag 1 december tellen dus in november als die week op maandag 30 november begint. Dat is bestaand gedrag.
 
 ## 12. Export en rapport mailen
 
@@ -355,8 +361,10 @@ Oorspronkelijk plan:
 **Adviezen: klaar (stap 6).** Test: `tests/api-advice-smoke.php`; scherm: `src/pages/AdvicePage.tsx`.
 - ~~`GET /advice?period=latest|week|month`~~
 
-**Rapporten en export:**
-- `GET /reports?period=&anchor=`: rijen, KPI's met groei, inzichtkaarten en periode-opties, zonder SVG-coördinaten
+**Rapporten: klaar (stap 7).** Test: `tests/api-reports-smoke.php`; scherm: `src/pages/ReportsPage.tsx`. Geen POST voor "opnieuw genereren": die actie doet op de website niets behalve een melding tonen.
+- ~~`GET /reports?period=&anchor=`: rijen, KPI's met groei, inzichtkaarten en periode-opties, zonder SVG-coördinaten~~
+
+**Export:**
 - `GET /exports?format=pdf|xls|csv|json&template=&period=&include_financials=&include_contracts=`: binair antwoord met `Content-Disposition`
 - `POST /exports/mail`: PDF naar het eigen e-mailadres
 
@@ -381,7 +389,7 @@ Oorspronkelijk plan:
    - 4b. **Documentscanner** (scan + OCR op het toestel + PDF met tekstlaag). Zie open vraag 1.
 5. **Contract-preview en voorbeeldcontracten.** Klaar: pdf.js in de app, en een gedeelde cache voor de voorbeeldanalyse (open vraag 6).
 6. **Adviezen.** Kleine refactor (periode als argument in plaats van `$_GET`). Klaar, met het view model van de adviespagina gedeeld met de API.
-7. **Rapporten.** Refactor van het view model (data los van SVG).
+7. **Rapporten.** Refactor van het view model (data los van SVG). Klaar, met `hw_build_report_data()` gedeeld door de rapportpagina en de API.
 8. **Export en mail.** Afhankelijk van 7. CSV en XLS moeten de inhoud kunnen teruggeven.
 9. **Bedrijfsprofiel.**
 10. **Instellingen** (meldingen, beveiliging, export).
@@ -413,3 +421,10 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
 10. **Label van de adviesperiode.** `hw_advice_period_label()` haalt het week- en maandlabel uit de postdatum van de nieuwste invoer, niet uit de invoerdatum. Na het invoeren van vorige week staat er dus het nummer van deze week, terwijl de cijfers wel bij vorige week horen. Wil je dat ik het label uit de invoerdatum haal (op de website en in de app)?
 
     **Besluit (22-12-2026):** ja. `hw_advice_period_label()` gebruikt nu `hw_advice_post_week_key()` en `hw_advice_post_month_key()`, dezelfde sleutels als de selectie; de postdatum alleen nog als terugval voor oude invoer zonder datum. Geldt voor de website en de app.
+
+11. **Opvallend in de bestaande rapportlogica (stap 7, niet aangepast).** Bij het bouwen van de rapport-API vielen me een paar dingen op de website op. Ik heb niets veranderd; de API geeft dezelfde waarden als de website. Wil je dat ik hier iets aan doe (op de website en in de app)?
+    - (a) **"Opnieuw genereren"** doet niets behalve de melding "Nieuwe versie wordt gegenereerd" en de status "Wordt verwerkt" tonen. Ook "Verwijder" in hetzelfde menu is alleen tekst, zonder actie. Weghalen, of laten staan?
+    - (b) Het kosteninzicht heeft altijd het label **"risico"**, ook als de kosten "blijven beheerst" en de kaart groen is.
+    - (c) Een periode **zonder invoer** krijgt in de tabel de status **"Risico"** (winst 0 telt als verlies). Alleen als er helemaal geen invoer is, staat er "Geen data". De app toont "Geen invoer" voor zo'n rij.
+    - (d) De **betrouwbaarheid** van de inzichten (92%, 86%, 78% en 81%) en op de exportkaarten de **grootte** (248 KB, 312 KB, 212 KB) en **"Gedeeld met: Boekhouder/Intern"** zijn vaste waarden, geen gemeten cijfers. De app toont ze niet.
+    - (e) De verandering van de **winstmarge** staat er als "+6,7%", maar het is een verschil in procentpunten (van 13,3% naar 20,0%). "+6,7 procentpunt" zou duidelijker zijn.
