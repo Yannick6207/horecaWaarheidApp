@@ -5,6 +5,7 @@ import { isApiError } from '../api/http'
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import { analysisStatusLabel, endDateLabel, expiryText, riskLabel, riskTone, statusTone } from '../lib/contracts'
 import { UpgradeLink } from '../components/UpgradeLink'
+import { CONTRACT_LIMIT_HINT, withPlanHint } from '../native/purchaseLinks'
 
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: ContractsList }
 
@@ -77,7 +78,7 @@ function Contracts({ data }: { data: ContractsList }) {
     <>
       {data.limit_notice && (
         <div className="alert alert-warning">
-          <p>{data.limit_notice}</p>
+          <p>{withPlanHint(data.limit_notice, CONTRACT_LIMIT_HINT)}</p>
           <UpgradeLink />
         </div>
       )}

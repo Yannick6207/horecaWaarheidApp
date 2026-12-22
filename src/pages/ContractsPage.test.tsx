@@ -170,11 +170,11 @@ describe('ContractsPage', () => {
     expect(openExternal).toHaveBeenCalledWith('https://horecawaarheid.nl/abonnementen/')
   })
 
-  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: dezelfde (al neutrale) limietmelding, zonder knop', async (platform) => {
+  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: limietmelding met de zin over een groter abonnement, zonder knop', async (platform) => {
     vi.mocked(getPlatform).mockReturnValue(platform)
     api.list.mockResolvedValueOnce(list({ contracts: [contract(1)], limit_notice: 'Je hebt je analyselimiet voor deze maand al bereikt.' }))
     await mount()
-    expect(text()).toContain('Je hebt je analyselimiet voor deze maand al bereikt.')
+    expect(text()).toContain('Je hebt je analyselimiet voor deze maand al bereikt. Met een groter abonnement kun je meer contracten analyseren.')
     expect(text()).not.toContain('Bekijk abonnementen')
   })
 

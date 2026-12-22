@@ -7,7 +7,7 @@ import { FullPageSpinner } from '../components/FullPageSpinner'
 import { endDateLabel, statusTone } from '../lib/contracts'
 import type { ContractsLocationState } from './ContractsPage'
 import { UpgradeLink } from '../components/UpgradeLink'
-import { contractErrorText, purchaseErrorText } from '../native/purchaseLinks'
+import { CONTRACT_LIMIT_HINT, purchaseErrorText, withPlanHint } from '../native/purchaseLinks'
 
 /** Zo vaak de status opvragen zolang de analyse loopt, net als de website. */
 export const STATUS_POLL_MS = 2500
@@ -71,7 +71,7 @@ export function ContractDetailPage() {
           }
           setNotice(
             status.status === 'failed'
-              ? { tone: 'error', text: contractErrorText(status.error) || 'De analyse kon niet worden uitgevoerd.' }
+              ? { tone: 'error', text: purchaseErrorText(status.error_code, status.error) || 'De analyse kon niet worden uitgevoerd.' }
               : { tone: 'info', text: 'Contract is opnieuw geanalyseerd.' },
           )
           setReloadKey((k) => k + 1)
@@ -100,7 +100,7 @@ export function ContractDetailPage() {
         setNotice({ tone: 'info', text: 'De analyse is gestart. De resultaten verschijnen hier zodra ze klaar zijn.' })
         setLoad({ kind: 'ready', detail: { ...load.detail, analysis: { ...load.detail.analysis, status: 'processing', error: '' } } })
       } else {
-        setNotice({ tone: 'error', text: contractErrorText(status.error) || 'De analyse kon niet worden gestart. Probeer het opnieuw.' })
+        setNotice({ tone: 'error', text: purchaseErrorText(status.error_code, status.error) || 'De analyse kon niet worden gestart. Probeer het opnieuw.' })
         setReloadKey((k) => k + 1)
       }
     } catch (err) {
@@ -254,7 +254,7 @@ function Contract({
         </div>
         {!detail.can_reanalyse && !processing && (
           <p className="field-hint">
-            Je analyselimiet voor deze maand is bereikt.{' '}
+            {withPlanHint('Je analyselimiet voor deze maand is bereikt.', CONTRACT_LIMIT_HINT)}{' '}
             <UpgradeLink />
           </p>
         )}

@@ -8,7 +8,7 @@ import { isSiteUrl } from '../native/openExternal'
 import { saveExport } from '../native/saveExport'
 import { getPlatform } from '../platform'
 import { UpgradeLink } from '../components/UpgradeLink'
-import { NEUTRAL_NOTICES, purchaseErrorText, purchaseNoticeText } from '../native/purchaseLinks'
+import { MOBILE_NOTICES, purchaseErrorText, purchaseNoticeText } from '../native/purchaseLinks'
 
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; options: ExportOptions }
 
@@ -224,7 +224,7 @@ export function ExportPage() {
         </div>
         {format && !format.available && (
           <div className="alert alert-warning">
-            <p>{purchaseNoticeText(format.upgrade_message || NEUTRAL_NOTICES.formatNotInPlan, NEUTRAL_NOTICES.formatNotInPlan)}</p>
+            <p>{purchaseNoticeText(format.upgrade_message || 'Dit formaat zit niet in je abonnement.', MOBILE_NOTICES.formatNotInPlan)}</p>
             <UpgradeLink label="Bekijk abonnementen" url={options.upgrade_url} />
           </div>
         )}

@@ -358,7 +358,7 @@ describe('FinancialPage', () => {
     expect(openExternal).toHaveBeenCalledWith('https://horecawaarheid.nl/abonnementen/')
   })
 
-  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: 403 geeft een neutrale melding zonder knop (open vraag 16d)', async (platform) => {
+  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: 403 geeft een melding over een groter abonnement, zonder knop (open vraag 16d)', async (platform) => {
     vi.mocked(getPlatform).mockReturnValue(platform)
     api.overview.mockResolvedValue(overview())
     api.save.mockRejectedValueOnce(new ApiError(403, 'hw_financial_feature_required', 'Beschikbaar vanaf Basic'))
@@ -368,7 +368,7 @@ describe('FinancialPage', () => {
     await type('inkoopkosten', '10')
     await submit()
     const alert = container.querySelector('[role="alert"]')!
-    expect(alert.textContent).toBe('Dit zit niet in je abonnement.')
+    expect(alert.textContent).toBe('Dit zit niet in je huidige abonnement, wel in een groter abonnement.')
     expect(alert.querySelector('button')).toBeNull()
   })
 })

@@ -203,14 +203,14 @@ describe('ExportPage', () => {
     expect(open).toHaveBeenCalledWith(upgradeUrl)
   })
 
-  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: een vergrendeld formaat toont een neutrale melding zonder knop (open vraag 16d)', async (p) => {
+  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: een vergrendeld formaat toont een melding over een groter abonnement, zonder knop (open vraag 16d)', async (p) => {
     platform.mockReturnValue(p)
     api.options.mockResolvedValueOnce(options)
     await mount()
 
     await click(radio('Formaat', 'Excel'))
     const alert = container.querySelector('.alert-warning')!
-    expect(alert.textContent).toBe('Dit formaat zit niet in je abonnement.')
+    expect(alert.textContent).toBe('Dit formaat zit niet in je huidige abonnement, wel in een groter abonnement.')
     expect(alert.querySelector('button')).toBeNull()
     expect(text()).toContain('(niet in je abonnement)')
   })
@@ -238,7 +238,7 @@ describe('ExportPage', () => {
     expect(button('Downloaden').disabled).toBe(false)
   })
 
-  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: 403 bij delen geeft een neutrale melding zonder knop', async (p) => {
+  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: 403 bij delen geeft een melding over een groter abonnement, zonder knop', async (p) => {
     platform.mockReturnValue(p)
     api.options.mockResolvedValueOnce(options)
     api.download.mockRejectedValueOnce(
@@ -248,7 +248,7 @@ describe('ExportPage', () => {
 
     await click(button('Delen'))
     const alert = container.querySelector('[role="alert"]')!
-    expect(alert.textContent).toBe('Dit formaat zit niet in je abonnement.')
+    expect(alert.textContent).toBe('Dit formaat zit niet in je huidige abonnement, wel in een groter abonnement.')
     expect(alert.querySelector('button')).toBeNull()
   })
 

@@ -17,50 +17,55 @@ export function canShowPurchaseOptions(platform: Platform = getPlatform()): bool
 }
 
 /**
- * Neutrale meldingen voor iOS en Android (besluit open vraag 16d, 22-12-2026).
+ * Limiet- en abonnementsmeldingen op iOS en Android (open vraag 16d).
  *
- * Een aantal meldingen van de server verwijst naar upgraden of naar een hoger
- * pakket, bijv. "Je analyselimiet voor deze maand is bereikt. Upgrade je
- * abonnement om verder te analyseren." of "Beschikbaar vanaf Plus". Op iOS en
- * Android vervangt de app die door een vaste neutrale tekst; in de browser en
- * Tauri blijft de tekst van de server staan (net als op de website).
+ * Een aantal meldingen van de server zegt "Upgrade je abonnement …" of noemt
+ * het pakket waarin iets zit ("Beschikbaar vanaf Plus"). In de browser en
+ * Tauri blijft die tekst staan, met de knop naar de website. Op iOS en
+ * Android staat er geen knop (canShowPurchaseOptions) en vervangt de app de
+ * tekst door een vaste melding: wat er bereikt is, plus dat een groter
+ * abonnement meer biedt. Bewust zonder oproep ("Upgrade …") en zonder
+ * verwijzing naar de website, vanwege de regels van Apple en Google.
  */
-export const NEUTRAL_NOTICES = {
-  analysisLimit: 'Je analyselimiet voor deze maand is bereikt.',
-  chatLimit: 'Je AI-chatlimiet voor deze maand is bereikt.',
-  notInPlan: 'Dit zit niet in je abonnement.',
-  formatNotInPlan: 'Dit formaat zit niet in je abonnement.',
+export const MOBILE_NOTICES = {
+  analysisLimit: 'Je analyselimiet voor deze maand is bereikt. Met een groter abonnement kun je meer contracten analyseren.',
+  storageLimit: 'Je opslaglimiet voor contractanalyses is bereikt. Met een groter abonnement kun je meer analyses bewaren.',
+  chatLimit: 'Je AI-chatlimiet voor deze maand is bereikt. Met een groter abonnement kun je meer berichten sturen.',
+  notInPlan: 'Dit zit niet in je huidige abonnement, wel in een groter abonnement.',
+  formatNotInPlan: 'Dit formaat zit niet in je huidige abonnement, wel in een groter abonnement.',
 } as const
 
-/** Foutcodes van de API waarvan de tekst naar upgraden verwijst. */
-const NEUTRAL_BY_CODE: Record<string, string> = {
-  hw_contract_analysis_limit: NEUTRAL_NOTICES.analysisLimit,
-  hw_chat_monthly_limit_reached: NEUTRAL_NOTICES.chatLimit,
-  hw_chat_subscription_required: NEUTRAL_NOTICES.notInPlan,
-  hw_chat_support_subscription_required: NEUTRAL_NOTICES.notInPlan,
-  hw_financial_feature_required: NEUTRAL_NOTICES.notInPlan,
-  hw_export_feature_required: NEUTRAL_NOTICES.formatNotInPlan,
+/** Zin die op iOS en Android achter een al neutrale limietmelding komt. */
+export const CONTRACT_LIMIT_HINT = 'Met een groter abonnement kun je meer contracten analyseren.'
+
+/** Foutcodes van de API (en van een mislukte analyse) met hun melding op iOS en Android. */
+const MOBILE_BY_CODE: Record<string, string> = {
+  hw_contract_analysis_limit: MOBILE_NOTICES.analysisLimit,
+  hw_contract_storage_limit: MOBILE_NOTICES.storageLimit,
+  hw_chat_monthly_limit_reached: MOBILE_NOTICES.chatLimit,
+  hw_chat_subscription_required: MOBILE_NOTICES.notInPlan,
+  hw_chat_support_subscription_required: MOBILE_NOTICES.notInPlan,
+  hw_financial_feature_required: MOBILE_NOTICES.notInPlan,
+  hw_export_feature_required: MOBILE_NOTICES.formatNotInPlan,
+  // error_code van een analyse die via cron op de limiet stuitte (analysis-runner.php).
+  analysis_limit_reached: MOBILE_NOTICES.analysisLimit,
+}
+
+/** De tekst van de server, of op iOS en Android de vaste melding. */
+export function purchaseNoticeText(text: string, mobile: string, platform: Platform = getPlatform()): string {
+  return canShowPurchaseOptions(platform) ? text : mobile
 }
 
 /**
- * Begin van de fout die de analyse op een contract zet als de limiet tijdens
- * het analyseren bereikt is (analysis-runner.php). De API geeft daar geen
- * foutcode bij, dus alleen hier herkent de app de melding aan de tekst.
+ * Melding bij een API-fout of een mislukte analyse: op iOS en Android de vaste
+ * melding als de foutcode over een limiet of het abonnement gaat.
  */
-const ANALYSIS_LIMIT_ERROR_PREFIX = 'Je analyselimiet voor deze maand is bereikt'
-
-/** De tekst van de server, of op iOS en Android de neutrale tekst. */
-export function purchaseNoticeText(text: string, neutral: string, platform: Platform = getPlatform()): string {
-  return canShowPurchaseOptions(platform) ? text : neutral
+export function purchaseErrorText(code: string | undefined, text: string, platform: Platform = getPlatform()): string {
+  const mobile = code ? MOBILE_BY_CODE[code] : undefined
+  return mobile ? purchaseNoticeText(text, mobile, platform) : text
 }
 
-/** Melding bij een API-fout: op iOS en Android neutraal als de code naar upgraden verwijst. */
-export function purchaseErrorText(code: string, text: string, platform: Platform = getPlatform()): string {
-  const neutral = NEUTRAL_BY_CODE[code]
-  return neutral ? purchaseNoticeText(text, neutral, platform) : text
-}
-
-/** Foutmelding van een contractanalyse: op iOS en Android neutraal bij de analyselimiet. */
-export function contractErrorText(text: string, platform: Platform = getPlatform()): string {
-  return text.startsWith(ANALYSIS_LIMIT_ERROR_PREFIX) ? purchaseNoticeText(text, NEUTRAL_NOTICES.analysisLimit, platform) : text
+/** Een al neutrale limietmelding, op iOS en Android met de zin over een groter abonnement erachter. */
+export function withPlanHint(text: string, hint: string, platform: Platform = getPlatform()): string {
+  return canShowPurchaseOptions(platform) ? text : `${text} ${hint}`
 }

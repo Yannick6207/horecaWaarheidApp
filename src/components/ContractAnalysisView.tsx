@@ -1,7 +1,7 @@
 import type { AnalysisItem, ChecklistItem, ContractAnalysis } from '../api/contracts'
 import { riskLabel, riskTone, scoreTone } from '../lib/contracts'
 import { formatDate } from '../lib/format'
-import { contractErrorText } from '../native/purchaseLinks'
+import { purchaseErrorText } from '../native/purchaseLinks'
 
 const ITEM_SECTIONS: Array<[keyof ContractAnalysis, string]> = [
   ['points', 'Aandachtspunten'],
@@ -44,7 +44,7 @@ export function ContractAnalysisView({ analysis }: { analysis: ContractAnalysis 
     <>
       {analysis.status === 'failed' && (
         <p className="alert alert-error" role="alert">
-          {contractErrorText(analysis.error) || 'De analyse kon niet worden uitgevoerd.'}
+          {purchaseErrorText(analysis.error_code, analysis.error) || 'De analyse kon niet worden uitgevoerd.'}
           {hasResult ? ' Hieronder staat de vorige analyse.' : ''}
         </p>
       )}

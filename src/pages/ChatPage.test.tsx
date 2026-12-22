@@ -212,11 +212,11 @@ describe('ChatPage', () => {
   })
 
   it.each([
-    ['capacitor-ios', 'hw_chat_subscription_required', 'Beschikbaar vanaf Basic', 'Dit zit niet in je abonnement.'],
-    ['capacitor-android', 'hw_chat_support_subscription_required', 'Beschikbaar vanaf Basic', 'Dit zit niet in je abonnement.'],
-    ['capacitor-ios', 'hw_chat_monthly_limit_reached', 'Je AI-chatlimiet voor deze maand is bereikt. Upgrade je abonnement voor meer berichten.', 'Je AI-chatlimiet voor deze maand is bereikt.'],
-    ['capacitor-android', 'hw_chat_monthly_limit_reached', 'Je AI-chatlimiet voor deze maand is bereikt. Upgrade je abonnement voor meer berichten.', 'Je AI-chatlimiet voor deze maand is bereikt.'],
-  ] as const)('%s, %s: neutrale melding zonder knop (open vraag 16d)', async (platform, code, message, neutral) => {
+    ['capacitor-ios', 'hw_chat_subscription_required', 'Beschikbaar vanaf Basic', 'Dit zit niet in je huidige abonnement, wel in een groter abonnement.'],
+    ['capacitor-android', 'hw_chat_support_subscription_required', 'Beschikbaar vanaf Basic', 'Dit zit niet in je huidige abonnement, wel in een groter abonnement.'],
+    ['capacitor-ios', 'hw_chat_monthly_limit_reached', 'Je AI-chatlimiet voor deze maand is bereikt. Upgrade je abonnement voor meer berichten.', 'Je AI-chatlimiet voor deze maand is bereikt. Met een groter abonnement kun je meer berichten sturen.'],
+    ['capacitor-android', 'hw_chat_monthly_limit_reached', 'Je AI-chatlimiet voor deze maand is bereikt. Upgrade je abonnement voor meer berichten.', 'Je AI-chatlimiet voor deze maand is bereikt. Met een groter abonnement kun je meer berichten sturen.'],
+  ] as const)('%s, %s: melding over een groter abonnement, zonder knop (open vraag 16d)', async (platform, code, message, neutral) => {
     vi.mocked(getPlatform).mockReturnValue(platform)
     api.history.mockResolvedValueOnce([])
     await mount()

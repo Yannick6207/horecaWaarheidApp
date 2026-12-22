@@ -197,10 +197,10 @@ describe('ContractUploadPage', () => {
   })
 
   it.each([
-    ['capacitor-ios', 'hw_contract_analysis_limit', 'Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren.', 'Je analyselimiet voor deze maand is bereikt.'],
-    ['capacitor-android', 'hw_contract_analysis_limit', 'Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren.', 'Je analyselimiet voor deze maand is bereikt.'],
-    ['capacitor-ios', 'hw_contract_storage_limit', 'Je opslaglimiet voor contractanalyses is bereikt.', 'Je opslaglimiet voor contractanalyses is bereikt.'],
-  ] as const)('%s, %s: neutrale melding zonder knop (open vraag 16d)', async (platform, code, message, neutral) => {
+    ['capacitor-ios', 'hw_contract_analysis_limit', 'Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren.', 'Je analyselimiet voor deze maand is bereikt. Met een groter abonnement kun je meer contracten analyseren.'],
+    ['capacitor-android', 'hw_contract_analysis_limit', 'Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren.', 'Je analyselimiet voor deze maand is bereikt. Met een groter abonnement kun je meer contracten analyseren.'],
+    ['capacitor-ios', 'hw_contract_storage_limit', 'Je opslaglimiet voor contractanalyses is bereikt.', 'Je opslaglimiet voor contractanalyses is bereikt. Met een groter abonnement kun je meer analyses bewaren.'],
+  ] as const)('%s, %s: melding over een groter abonnement, zonder knop (open vraag 16d)', async (platform, code, message, neutral) => {
     vi.mocked(getPlatform).mockReturnValue(platform)
     api.uploadWithRecovery.mockRejectedValueOnce(new ApiError(403, code, message))
     await mount()
