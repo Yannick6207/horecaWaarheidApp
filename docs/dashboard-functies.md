@@ -52,9 +52,9 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 | 12 | Export (PDF/KPI-PDF/XLS/CSV/JSON, mailen) | `init`-hook op `?hw_export=1` + nonce | **Ja** (stap 8): `GET /exports/options`, `GET /exports`, `POST /exports/mail` |
 | 13 | AI-chat | REST | **Ja** (sinds stap 1 van fase 2): alle klantroutes |
 | 14 | Bedrijfsprofiel (bekijken, bewerken, richtlijnen) | formulier-post + nonce | **Ja** (stap 9): `GET /profile`, `POST /profile` |
-| 15 | Meldingen-instellingen | formulier-post + nonce | Nee |
-| 16 | Beveiligingsinstellingen | formulier-post + nonce | Nee |
-| 17 | Export-instellingen | formulier-post + nonce | Nee |
+| 15 | Meldingen-instellingen | formulier-post + nonce | **Ja** (stap 10): `GET /settings`, `POST /settings/notifications` |
+| 16 | Beveiligingsinstellingen | formulier-post + nonce | **Ja** (stap 10): `GET /settings`, `POST /settings/security` |
+| 17 | Export-instellingen | formulier-post + nonce | **Ja** (stap 10): `GET /settings`, `POST /settings/export` |
 | 18 | Mijn abonnement (status, verbruik, betalingen) | shortcode (GET) | Deels: samenvatting zit in `/dashboard` |
 | 19 | Abonnement opzeggen | `admin_post_hw_subscription_cancel` + nonce | Nee |
 | 20 | Abonnement kiezen en afrekenen (Mollie) | `admin_post_*` + nonce, redirect naar Mollie | Nee |
@@ -212,7 +212,7 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Bearer-endpoint:** **ja** (stap 7), `GET /reports?period=week|month|quarter|year&anchor=` (`includes/api/api-routes-reports.php`): `period`, `anchor`, `periods` (met de keuzes per periode in `anchors`, oudste eerst zoals op de website), `context` (rapport-, tabel- en grafieknaam), `has_data`, `comparison` (label, `has_previous_data`), `kpis` (key, label, waarde, formaat, `trend` met waarde/label/tone), `rows` (nieuwste eerst: key, label, short_label, `has_data`, omzet, kosten, nettowinst, winstmarge, personeelskosten, inkoopkosten, status), `insights` (key, tone, label, title, text, details, confidence) en `generated_at` (ISO 8601) plus `generated_at_label`.
   - **Afwijkend:** een ongeldige periode geeft 400 `rest_invalid_param`; de website valt dan terug op `month`. Een onbekende `anchor` valt net als op de website terug op de nieuwste keuze; `anchor` in het antwoord zegt welke is gebruikt. Geen SVG-coördinaten en geen exportkaarten (vaste grootte, "Gedeeld met", tags en export-URL's); exporteren komt in stap 8.
   - Geen feature-check en geen limiet: elke ingelogde gebruiker ziet rapporten, net als op de website.
-- **In de app:** `src/api/reports.ts` en `src/pages/ReportsPage.tsx` (`/rapporten`): periodekeuze (week, maand, kwartaal, jaar), keuzelijst met de concrete periode (nieuwste eerst), KPI's met groei, een eigen SVG-lijngrafiek van omzet en nettowinst (`src/components/ReportChart.tsx`, zonder library: één as met 0 als lijn, legenda, uitlezing bij aanwijzen/tikken en met de pijltjestoetsen), de analysekaarten met toelichting en de tabel. In de zijbalk (vanaf 900px) en via de knop "Rapporten en trends" op het dashboard; niet in de onderbalk op de telefoon (zes knoppen passen daar niet). Test: `tests/api-reports-smoke.php`.
+- **In de app:** `src/api/reports.ts` en `src/pages/ReportsPage.tsx` (`/rapporten`): periodekeuze (week, maand, kwartaal, jaar), keuzelijst met de concrete periode (nieuwste eerst), KPI's met groei, een eigen SVG-lijngrafiek van omzet en nettowinst (`src/components/ReportChart.tsx`, zonder library: één as met 0 als lijn, legenda, uitlezing bij aanwijzen/tikken en met de pijltjestoetsen), de analysekaarten met toelichting en de tabel. In de zijbalk (vanaf 900px), op de telefoon onder "Meer" (sinds stap 10) en via de knop "Rapporten en trends" op het dashboard. Test: `tests/api-reports-smoke.php`.
   - **Afwijkend in de weergave:** een periode zonder invoer toont in de tabel "Geen invoer" in plaats van de status van de website ("Risico", omdat de winst 0 is; zie open vraag 11). De betrouwbaarheidspercentages van de inzichten toont de app niet (zie open vraag 11).
 - **Let op bij het testen:** weekkosten tellen in het rapport op de maandag van hun week (`periode_startdatum`), niet op de invoerdatum. Kosten ingevoerd op dinsdag 1 december tellen dus in november als die week op maandag 30 november begint. Dat is bestaand gedrag.
 
@@ -271,28 +271,29 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
   - `POST /profile`: opslaan via `hw_save_profile_values()`; 200 met het bijgewerkte profiel en `message`, 400 `hw_profile_invalid` met een melding per veld in `data.fields`
   - **Afwijkend:** POST in plaats van PUT vanwege de CORS-regels. Een ontbrekend veld telt als leeg, net als in het websiteformulier (de app stuurt altijd alle velden).
   - Test: `tests/api-profile-smoke.php` (vergelijkt de opgeslagen meta en de richtlijnen met de websitefuncties).
-- **In de app:** `src/api/profile.ts` en `src/pages/ProfilePage.tsx` (`/profiel`): de gegevens, "Bedrijfsprofiel bewerken" met dezelfde velden (numeriek toetsenbord bij KVK, medewerkers, omzet en percentage; keuzelijst voor het horecatype), veldfouten van de server onder het veld, en de KPI-richtlijnen met meter, status en uitleg. In de zijbalk (vanaf 900px) en via de knop "Bedrijfsprofiel" op de accountkaart van het dashboard. De app filtert tijdens het typen geen tekens weg zoals de website; de server valideert.
+- **In de app:** `src/api/profile.ts` en `src/pages/ProfilePage.tsx` (`/profiel`): de gegevens, "Bedrijfsprofiel bewerken" met dezelfde velden (numeriek toetsenbord bij KVK, medewerkers, omzet en percentage; keuzelijst voor het horecatype), veldfouten van de server onder het veld, en de KPI-richtlijnen met meter, status en uitleg. In de zijbalk (vanaf 900px), op de telefoon onder "Meer" (sinds stap 10) en via de knop "Bedrijfsprofiel" op de accountkaart van het dashboard. De app filtert tijdens het typen geen tekens weg zoals de website; de server valideert.
 
-## 15. Meldingen-instellingen
+## 15-17. Instellingen: meldingen, beveiliging en export
 
-- **Bestanden:** `includes/shortcodes-account.php` (`hw_notifications_settings_shortcode`).
-- **In en uit:** `hw_notify_kpi`, `hw_notify_contracts`, `hw_notify_advice` (aan/uit) en `hw_notify_frequency` (direct/daily/weekly).
-- **Aanroep nu:** formulier-post, nonce `hw_save_notifications`.
-- **Bearer-endpoint:** nee.
+Drie pagina's onder Instellingen op de website, in de app één scherm met drie blokken (stap 10).
 
-## 16. Beveiligingsinstellingen
+- **Bestanden:** `includes/shortcodes-account.php` (`hw_notifications_settings_shortcode`, `hw_security_settings_shortcode`, `hw_export_settings_shortcode`, `hw_send_login_email_notification`), `includes/api/api-routes-settings.php`.
+- **Meldingen (15), in en uit:** `hw_notify_kpi`, `hw_notify_contracts` (beide standaard aan), `hw_notify_advice` (standaard uit) en `hw_notify_frequency` (direct/daily/weekly, standaard weekly). Alleen lezen: status en tijdstip van de laatste KPI-mail (`hw_last_kpi_email_*`). Nonce `hw_save_notifications`.
+- **Beveiliging (16), in en uit:** `hw_security_login_email` (standaard aan), `hw_security_2fa_preference` (standaard uit; `hw_two_factor_enabled()` leest hem bij het inloggen op de website en in de app) en `hw_security_session_timeout` (30/60/120/240 minuten, standaard 120). Alleen lezen: de laatste 2FA- en loginmail. Nonce `hw_save_security`.
+- **Export (17), in en uit:** `hw_export_default_period` (5 periodes), `hw_export_default_format` (pdf/xls/csv/json) en `hw_export_include_financials`/`_contracts` (standaard aan) en `_advices` (standaard uit). Dit zijn de standaardkeuzes van de export (functie 12). Nonce `hw_save_export_settings`.
+- **Refactor (stap 10):** de opslaglogica uit de drie shortcodes staat nu in `hw_save_notification_settings()`, `hw_save_security_settings()` en `hw_save_export_settings()` (argument: de formulierwaarden, zoals `$_POST`). De keuzelijsten staan in `hw_notification_frequency_options()`, `hw_security_session_timeout_options()`, `hw_export_settings_period_options()` en `hw_export_settings_format_options()`, en de mailstatus (label, tijd, toelichting) in `hw_settings_mail_status()`. De pagina's gebruiken dezelfde functies en zijn byte voor byte gelijk gebleven: de HTML is vóór en na vergeleken in zes toestanden (leeg, met verschillende mailstatussen, na een geldige POST, na een POST met ongeldige waarden en met een foute nonce), en de opgeslagen meta ook. `GET /exports/options` gebruikt sindsdien dezelfde lijst met periodes en formaten als de pagina Export-instellingen (voorheen een kopie).
+- **Bearer-endpoint:** **ja** (stap 10), alleen Bearer:
+  - `GET /settings`: `notifications` (kpi, contracts, advice, frequency, `frequency_options`, `last_kpi_mail`), `security` (login_email, two_factor, session_timeout, `session_timeout_options`, `last_two_factor_mail`, `last_login_mail`) en `export` (default_period, default_format, include_financials, include_contracts, include_advices, `period_options`, `format_options`). Zonder opgeslagen waarde staat de standaard van het formulier erin. Een mailstatus is `null` of `{status, label, time (ISO 8601), time_label, hint}` met de teksten van de website.
+  - `POST /settings/notifications`, `POST /settings/security`, `POST /settings/export`: opslaan via de functies hierboven; 200 met alle instellingen en `message` (de melding van de website).
+  - **Afwijkend:** POST in plaats van PUT vanwege de CORS-regels. Een ontbrekende of ongeldige waarde geeft 400 (`rest_missing_callback_param` of `rest_invalid_param`); de website zet dan stil de standaard of zet een vinkje uit. `session_timeout` mag ontbreken: dan blijft de opgeslagen waarde staan (anders zou opslaan vanuit de app hem terugzetten naar 120). `current_quarter`/`current_year` zijn geen keuze voor de standaardperiode, net als op de pagina.
+  - Test: `tests/api-settings-smoke.php` (slaat dezelfde keuzes op via de API en via de echte websiteformulieren met nonce en vergelijkt de meta, controleert de mailstatus op de pagina's, dat 2FA bij de volgende login gevraagd wordt en dat `GET /exports/options` de nieuwe standaard overneemt).
+- **In de app:** `src/api/settings.ts` en `src/pages/SettingsPage.tsx` (`/instellingen`): blokken Meldingen, Beveiliging en Export-instellingen, elk met een eigen knop Opslaan en een eigen melding (net als de drie pagina's op de website); een blok houdt zijn nog niet opgeslagen keuzes als een ander blok opslaat. Export-instellingen heeft de knop "Data exporteren" naar `/rapporten/export`, en het exportscherm linkt terug naar `/instellingen#export`. Bereikbaar via de zijbalk (vanaf 900px), "Meer" op de telefoon en de knop "Instellingen" op de accountkaart van het dashboard.
+  - **Afwijkend in de weergave:** geen sessietime-out (besluit bij open vraag 5); de API stuurt hem ook niet mee bij opslaan. Bij een mislukte mail toont de app de status zonder de SMTP-uitleg van de website (die is voor de beheerder). De uitleg bij loginmeldingen zegt dat de mail ook bij inloggen in de app komt (`/auth/login` roept de `wp_login`-hook aan); 2FA geldt in de app vanaf de volgende keer inloggen, bestaande tokens blijven geldig. Een opgeslagen waarde die geen keuze is, wordt in de keuzelijst de eerste keuze, zoals de browser dat op de website doet.
+  - Zie open vraag 14 voor wat ik in de bestaande logica opmerkte.
 
-- **Bestanden:** `includes/shortcodes-account.php` (`hw_security_settings_shortcode`, `hw_send_login_email_notification`).
-- **In en uit:** `hw_security_login_email` (loginmelding per mail), `hw_security_2fa_preference`, `hw_security_session_timeout` (30/60/120/240 minuten). Alleen lezen: tijdstip en status van de laatste loginmail.
-- **Aanroep nu:** formulier-post, nonce `hw_save_security`.
-- **Bearer-endpoint:** nee. Zie open vraag 5 over wat de sessietime-out betekent voor app-tokens.
+### Navigatie op de telefoon (stap 10)
 
-## 17. Export-instellingen
-
-- **Bestanden:** `includes/shortcodes-account.php` (`hw_export_settings_shortcode`).
-- **In en uit:** `hw_export_default_period`, `hw_export_default_format`, plus de standaardkeuzes voor wat er in de export zit.
-- **Aanroep nu:** formulier-post, nonce `hw_save_export_settings`.
-- **Bearer-endpoint:** nee.
+De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **Meer**. Het scherm `/meer` (`src/pages/MorePage.tsx`) toont Adviezen, Rapporten, Bedrijfsprofiel en Instellingen; daar komt in stap 11 Abonnement bij. "Meer" staat aan op `/meer` en op de schermen eronder. Vanaf 900px staat alles in de zijbalk en is "Meer" verborgen. De lijsten staan in `src/components/navigation.tsx` (`NAV_ITEMS`, `MORE_ITEMS`). Adviezen stond eerst in de onderbalk en staat nu onder Meer (besluit 22-12-2026); het adviesblok op het dashboard linkt er nog steeds naar.
 
 ## 18. Mijn abonnement
 
@@ -387,8 +388,8 @@ Oorspronkelijk plan:
 **Profiel: klaar (stap 9).** Test: `tests/api-profile-smoke.php`; scherm: `src/pages/ProfilePage.tsx`. `POST /profile` in plaats van `PUT`.
 - ~~`GET /profile`, `PUT /profile`: via `hw_get_profile_values`/`hw_save_profile_values`, plus de richtlijnrijen en horecatype-opties~~
 
-**Instellingen:**
-- `GET /settings`, `PUT /settings/notifications`, `PUT /settings/security`, `PUT /settings/export`
+**Instellingen: klaar (stap 10).** Test: `tests/api-settings-smoke.php`; scherm: `src/pages/SettingsPage.tsx`. POST in plaats van PUT; een ongeldige waarde geeft 400; `session_timeout` mag ontbreken.
+- ~~`GET /settings`, `PUT /settings/notifications`, `PUT /settings/security`, `PUT /settings/export`~~
 
 **Abonnement en facturen:**
 - `GET /subscription`: volledige samenvatting, verbruik en add-on-tegoed
@@ -410,7 +411,7 @@ Oorspronkelijk plan:
 7. **Rapporten.** Refactor van het view model (data los van SVG). Klaar, met `hw_build_report_data()` gedeeld door de rapportpagina en de API.
 8. **Export en mail.** Klaar: CSV, XLS en JSON geven de inhoud terug zoals de PDF-functies; opslaan/delen per platform (deelmenu op de telefoon, opslaan-venster in Tauri). Zie open vraag 12.
 9. **Bedrijfsprofiel.** Klaar, met de richtlijnen uit `hw_profile_guideline_rows()`. Zie open vraag 13.
-10. **Instellingen** (meldingen, beveiliging, export).
+10. **Instellingen** (meldingen, beveiliging, export). Klaar, met de opslaglogica als functies die de website en de API delen, en een "Meer"-menu op de telefoon. Zie open vragen 5 en 14.
 11. **Abonnement: status, betalingen, facturen, opzeggen.**
 12. **Afrekenen en add-ons.** Pas na een besluit over open vraag 2.
 
@@ -430,6 +431,10 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
 3. **Backoffice/notities** (`[horecawaarheid_notities]`) is alleen voor beheerders (`manage_options`). Ik laat dit buiten de app, tenzij je het wel wilt.
 4. **Liveberekening bij financiële invoer.** Mijn voorstel is `POST /financial/preview` (server rekent, de app debouncet), zodat er geen derde kopie van de formules komt. Het nadeel is dat dit offline niet werkt. Akkoord?
 5. **Sessietime-out (beveiliging).** Die instelling geldt nu voor de websitesessie. Moet die in de app ook de levensduur van de tokens beperken, of tonen we hem in de app alleen als website-instelling?
+
+   **Uitgezocht (22-12-2026):** `hw_security_session_timeout` wordt alleen opgeslagen en op de pagina Beveiliging getoond. Er is geen code die hem toepast: geen `auth_cookie_expiration`-filter en geen controle bij een verzoek. Ook op de website verloopt een sessie dus niet na 30-240 minuten. App-tokens: access 15 minuten, refresh 30 dagen (`HW_API_ACCESS_TTL`, `HW_API_REFRESH_TTL`).
+
+   **Besluit (22-12-2026):** niet tonen in de app. De API geeft en bewaart hem wel (zoals de website), en opslaan vanuit de app laat hem staan. Of de website hem moet gaan toepassen, staat bij open vraag 14 (a).
 6. **Voorbeeldcontracten.** `hw_analyze_example_contract_with_ai()` wordt bij elke weergave aangeroepen. Ik heb nog niet gecontroleerd of het resultaat wordt gecachet. Als dat niet zo is, kost elke weergave in de app een AI-aanroep. Wil je dat ik dit eerst uitzoek of cache?
 
    **Antwoord (21-12-2026):** er was geen cache; elke weergave op de website kostte een Claude-aanroep. In stap 5 is een cache toegevoegd (30 dagen, per voorbeeld, analysediepte, model en bestandsversie), gedeeld door de website en de app. Een fout wordt niet gecachet.
@@ -459,3 +464,10 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
     - (b) De **KPI-richtlijnen** gaan over de week van de laatst *aangemaakte* invoer (`hw_get_latest_post_for_user()` sorteert op postdatum; `hw_calculate_financials()` telt daarna de dagomzet en weekkosten van die week op). Voer je achteraf een oudere week in, dan tonen de richtlijnen die oudere week in plaats van de nieuwste. Hetzelfde soort verschil als bij open vraag 10.
     - (c) Een **backslash** in een tekstveld verdwijnt bij opslaan: `hw_save_profile_values()` doet `wp_unslash()` en `update_user_meta()` doet dat nog een keer. Op de website en in de app.
     - (d) De bedragen worden opgeslagen als tekst met een **harde spatie** na het euroteken ("€ 25.000"); de API geeft die zo door in `value` en `display_value`.
+
+14. **Opvallend in de bestaande instellingenlogica (stap 10, niet aangepast).** De API geeft en bewaart hetzelfde als de website. Wil je dat ik hier iets aan doe?
+    - (a) **"Sessie verloopt na"** wordt nergens toegepast (zie open vraag 5). Op de website belooft de pagina iets wat niet gebeurt. Toepassen (bijv. via `auth_cookie_expiration` of een controle op de laatste activiteit), of de keuze weghalen?
+    - (b) **Contractmeldingen** en **Nieuwe adviezen** worden opgeslagen, maar geen code leest `hw_notify_contracts` of `hw_notify_advice`. Er worden geen contract- of adviesmeldingen verstuurd, wat de schakelaars ook zeggen.
+    - (c) **"Dagelijks overzicht"** en **"Wekelijks overzicht"** bestaan niet. Bij een andere frequentie dan Direct slaat `hw_maybe_send_kpi_warning_email()` de KPI-mail over (status `skipped_frequency`), en er is geen cron die later een overzicht stuurt. Wie Wekelijks kiest, krijgt dus nooit een KPI-mail.
+    - (d) Zonder opgeslagen frequentie toont de pagina (en de app) **"Wekelijks overzicht"**, maar `hw_maybe_send_kpi_warning_email()` stuurt dan juist **direct** (lege waarde telt als direct). Pas na de eerste keer opslaan geldt Wekelijks echt, en dan krijgt de gebruiker geen mail meer (zie c).
+    - (e) De toelichting bij **Loginmeldingen per e-mail** op de website ("Bewaar je voorkeur om bij nieuwe aanmeldingen een waarschuwing te ontvangen.") klinkt alsof er alleen een voorkeur wordt bewaard; de mail wordt wel echt verstuurd. De app zegt: "Ontvang een waarschuwing per e-mail bij elke nieuwe aanmelding, ook in de app."

@@ -15,9 +15,11 @@ import { DeleteAccountPage } from './pages/DeleteAccountPage'
 import { ExportPage } from './pages/ExportPage'
 import { FinancialPage } from './pages/FinancialPage'
 import { LoginPage } from './pages/LoginPage'
+import { MorePage } from './pages/MorePage'
 import { ProfilePage } from './pages/ProfilePage'
 import { RegisterPage } from './pages/RegisterPage'
 import { ReportsPage } from './pages/ReportsPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { TwoFactorPage } from './pages/TwoFactorPage'
 
 export default function App() {
@@ -42,6 +44,8 @@ export default function App() {
           <Route path="/rapporten" element={<ReportsPage />} />
           <Route path="/rapporten/export" element={<ExportPage />} />
           <Route path="/profiel" element={<ProfilePage />} />
+          <Route path="/instellingen" element={<SettingsPage />} />
+          <Route path="/meer" element={<MorePage />} />
           <Route path="/chat" element={<ChatPage />} />
         </Route>
         <Route path="/account-verwijderen" element={<DeleteAccountPage />} />

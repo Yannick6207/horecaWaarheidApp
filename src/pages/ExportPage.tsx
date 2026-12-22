@@ -269,7 +269,9 @@ export function ExportPage() {
             </label>
           ))}
         </fieldset>
-        <p className="muted small">De standaardkeuzes komen uit je export-instellingen op de website.</p>
+        <p className="muted small">
+          De standaardkeuzes komen uit je <Link to="/instellingen#export">export-instellingen</Link>.
+        </p>
       </section>
 
       {notice && (

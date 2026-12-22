@@ -267,6 +267,9 @@ function Dashboard({
           <Link className="button button-secondary" to="/profiel">
             Bedrijfsprofiel
           </Link>
+          <Link className="button button-secondary" to="/instellingen">
+            Instellingen
+          </Link>
         </div>
       </section>
 
