@@ -59,9 +59,57 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Pr
  * Een fout komt als JSON en wordt een ApiError.
  */
 export async function apiRequestBinary(path: string, opts: RequestOptions = {}): Promise<ArrayBuffer> {
+  return (await apiRequestFile(path, opts)).data
+}
+
+/** Een binair antwoord met de bestandsnaam uit Content-Disposition. */
+export interface ApiFile {
+  data: ArrayBuffer
+  /** Uit Content-Disposition, alleen de naam (zonder map); null als die ontbreekt. */
+  filename: string | null
+  /** Content-Type zonder parameters (bijv. application/pdf), of een lege string. */
+  contentType: string
+}
+
+/**
+ * Als apiRequestBinary, plus de bestandsnaam en het type. Content-Disposition
+ * is leesbaar omdat de plugin die header in Access-Control-Expose-Headers zet.
+ */
+export async function apiRequestFile(path: string, opts: RequestOptions = {}): Promise<ApiFile> {
   const response = await authorizedSend(path, opts)
   if (!response.ok) return parse<never>(response)
-  return response.arrayBuffer()
+  return {
+    data: await response.arrayBuffer(),
+    filename: parseContentDispositionFilename(response.headers.get('Content-Disposition')),
+    contentType: (response.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase(),
+  }
+}
+
+/**
+ * De bestandsnaam uit een Content-Disposition-header: filename* (RFC 5987)
+ * gaat voor filename. Mappen en stuurtekens worden weggehaald.
+ */
+export function parseContentDispositionFilename(header: string | null): string | null {
+  if (!header) return null
+
+  let name: string | null = null
+  const extended = /filename\*\s*=\s*([^']*)'[^']*'([^;]+)/i.exec(header)
+  if (extended) {
+    try {
+      name = decodeURIComponent(extended[2].trim().replace(/^"|"$/g, ''))
+    } catch {
+      name = null
+    }
+  }
+  if (name === null) {
+    const plain = /filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]+))/i.exec(header)
+    if (plain) name = (plain[1] ?? plain[2]).replace(/\\(.)/g, '$1').trim()
+  }
+  if (!name) return null
+
+  // eslint-disable-next-line no-control-regex
+  const safe = (name.split(/[\\/]/).pop() ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim()
+  return safe && safe !== '.' && safe !== '..' ? safe : null
 }
 
 /** Verstuurt met het access token; bij een 401 één refresh en precies één nieuwe poging. */

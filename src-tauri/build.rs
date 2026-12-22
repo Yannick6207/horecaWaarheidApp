@@ -6,6 +6,7 @@ fn main() {
             "refresh_token_get",
             "refresh_token_set",
             "refresh_token_clear",
+            "save_export",
         ]),
     ))
     .expect("failed to run tauri-build");

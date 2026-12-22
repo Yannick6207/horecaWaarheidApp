@@ -48,10 +48,10 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 | 8 | Contract bekijken (preview) | `admin_post_hw_contract_privacy_view` + nonce | **Ja** (stap 5): `GET /contracts/{id}/preview` |
 | 9 | Voorbeeldcontracten | shortcode (GET) + `admin_post_*` preview | **Ja** (stap 5): `GET /contracts/examples`, `/contracts/examples/{key}` (+ `/preview`) |
 | 10 | Adviezen | shortcode (GET) | **Ja** (stap 6): `GET /advice?period=latest\|week\|month` |
-| 11 | Rapporten | shortcode (GET) | Nee |
-| 12 | Export (PDF/KPI-PDF/XLS/CSV/JSON, mailen) | `init`-hook op `?hw_export=1` + nonce | Nee |
+| 11 | Rapporten | shortcode (GET) | **Ja** (stap 7): `GET /reports?period=week\|month\|quarter\|year&anchor=` |
+| 12 | Export (PDF/KPI-PDF/XLS/CSV/JSON, mailen) | `init`-hook op `?hw_export=1` + nonce | **Ja** (stap 8): `GET /exports/options`, `GET /exports`, `POST /exports/mail` |
 | 13 | AI-chat | REST | **Ja** (sinds stap 1 van fase 2): alle klantroutes |
-| 14 | Bedrijfsprofiel (bekijken, bewerken, richtlijnen) | formulier-post + nonce | Nee |
+| 14 | Bedrijfsprofiel (bekijken, bewerken, richtlijnen) | formulier-post + nonce | **Ja** (stap 9): `GET /profile`, `POST /profile` |
 | 15 | Meldingen-instellingen | formulier-post + nonce | Nee |
 | 16 | Beveiligingsinstellingen | formulier-post + nonce | Nee |
 | 17 | Export-instellingen | formulier-post + nonce | Nee |
@@ -206,9 +206,15 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Bestanden:** `includes/shortcodes-history.php`, `includes/reports/report-view-model.php` (`hw_history_report_view_model`), `includes/reports/report-query.php` (`hw_build_report_rows`), `includes/reports/report-formatting.php` (`hw_report_growth`, periode-opties), `templates/reports/history.php`, `assets/js/reports.js` (alleen UI: menu's, animaties).
 - **In:** `hw_report_period`, `hw_report_anchor`. Voor opnieuw genereren: `hw_report_action=regenerate`, `hw_report`, `hw_report_nonce`.
 - **Uit:** rijen per periode (`periode`, `omzet`, `winst`, `marge`, `costs`, `personnel`, `has_data`), groeicijfers, inzichtkaarten, periode-opties, gegenereerd-op.
-- **Let op:** het view model leest `$_GET` en rekent ook SVG-grafiekcoördinaten uit. Voor de API is een kleine refactor nodig: parameters meegeven en de data scheiden van de SVG-opmaak. Geen nieuwe berekeningen.
-- **Aanroep nu:** shortcode (GET).
-- **Bearer-endpoint:** nee.
+- **Aanroep nu:** shortcode (GET). `hw_get_selected_report_period($period = null)` en `hw_get_selected_report_anchor($period, $options, $selected = null)` krijgen sinds stap 7 de keuze als argument en lezen `$_GET` alleen zonder argument (de website).
+- **Refactor (stap 7):** `hw_build_report_data($period, $anchor)` (`includes/reports/report-view-model.php`) bevat de rijen, de vergelijking met de vorige periode met data, groei, KPI's, inzichten, periode-opties en gegenereerd-op, zonder SVG, URL's of nonces. `hw_history_report_view_model()` bouwt daarop de SVG-coördinaten, export-URL's, exportkaarten en meldingen. De rapportpagina is byte-voor-byte gelijk gebleven (HTML vóór en na vergeleken voor week, maand, kwartaal, jaar, met een keuze en met een ongeldige periode).
+- **Opnieuw genereren:** op de website zet `?hw_report_action=regenerate` (met nonce en feature `export_pdf`) alleen de melding "Nieuwe versie wordt gegenereerd met de laatste cijfers." en de status "Wordt verwerkt" op de exportkaart. Er wordt niets gegenereerd of opgeslagen: de cijfers worden bij elke paginaweergave live berekend en de PDF bij het downloaden. De app heeft hier dus geen POST voor nodig; elke `GET /reports` is al de nieuwste versie.
+- **Bearer-endpoint:** **ja** (stap 7), `GET /reports?period=week|month|quarter|year&anchor=` (`includes/api/api-routes-reports.php`): `period`, `anchor`, `periods` (met de keuzes per periode in `anchors`, oudste eerst zoals op de website), `context` (rapport-, tabel- en grafieknaam), `has_data`, `comparison` (label, `has_previous_data`), `kpis` (key, label, waarde, formaat, `trend` met waarde/label/tone), `rows` (nieuwste eerst: key, label, short_label, `has_data`, omzet, kosten, nettowinst, winstmarge, personeelskosten, inkoopkosten, status), `insights` (key, tone, label, title, text, details, confidence) en `generated_at` (ISO 8601) plus `generated_at_label`.
+  - **Afwijkend:** een ongeldige periode geeft 400 `rest_invalid_param`; de website valt dan terug op `month`. Een onbekende `anchor` valt net als op de website terug op de nieuwste keuze; `anchor` in het antwoord zegt welke is gebruikt. Geen SVG-coördinaten en geen exportkaarten (vaste grootte, "Gedeeld met", tags en export-URL's); exporteren komt in stap 8.
+  - Geen feature-check en geen limiet: elke ingelogde gebruiker ziet rapporten, net als op de website.
+- **In de app:** `src/api/reports.ts` en `src/pages/ReportsPage.tsx` (`/rapporten`): periodekeuze (week, maand, kwartaal, jaar), keuzelijst met de concrete periode (nieuwste eerst), KPI's met groei, een eigen SVG-lijngrafiek van omzet en nettowinst (`src/components/ReportChart.tsx`, zonder library: één as met 0 als lijn, legenda, uitlezing bij aanwijzen/tikken en met de pijltjestoetsen), de analysekaarten met toelichting en de tabel. In de zijbalk (vanaf 900px) en via de knop "Rapporten en trends" op het dashboard; niet in de onderbalk op de telefoon (zes knoppen passen daar niet). Test: `tests/api-reports-smoke.php`.
+  - **Afwijkend in de weergave:** een periode zonder invoer toont in de tabel "Geen invoer" in plaats van de status van de website ("Risico", omdat de winst 0 is; zie open vraag 11). De betrouwbaarheidspercentages van de inzichten toont de app niet (zie open vraag 11).
+- **Let op bij het testen:** weekkosten tellen in het rapport op de maandag van hun week (`periode_startdatum`), niet op de invoerdatum. Kosten ingevoerd op dinsdag 1 december tellen dus in november als die week op maandag 30 november begint. Dat is bestaand gedrag.
 
 ## 12. Export en rapport mailen
 
@@ -221,7 +227,18 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Limiet:** 10 exports per minuut.
 - **Let op:** de CSV- en XLS-functies sturen headers en doen `exit`. Voor de API moeten ze de inhoud teruggeven, zoals de PDF-functies met `$return_content` al kunnen.
 - **Aanroep nu:** `init`-hook op een GET-URL + nonce `hw_export_data`.
-- **Bearer-endpoint:** nee.
+- **Bearer-endpoint:** **ja** (stap 8), alleen Bearer (`includes/api/api-routes-exports.php`). Zelfde inhoud als de website: `hw_export_preferences()`, `hw_export_selected_post_types()`, `hw_build_export_data()` en `hw_export_file_content()`; een veld dat niet wordt meegestuurd, komt uit de export-instellingen.
+  - `GET /exports/options`: `formats` (key, label, `available`, `upgrade_message`), `periods` (de vijf van de pagina Export-instellingen), `templates` (Maandrapport, KPI-analyse), `defaults` uit de export-instellingen, `email` en `upgrade_url`
+  - `GET /exports?format=pdf|xls|csv|json&template=default|kpi&period=&include_financials=&include_contracts=&include_advices=`: het bestand, binair met `Content-Disposition: attachment` (via `Access-Control-Expose-Headers` leesbaar voor de app, plugin `30909f3`)
+  - `POST /exports/mail`: altijd PDF, vereist `export_pdf`; 200 `{status: 'sent', email, template}`
+  - 403 `hw_export_feature_required` met `data.feature` en `data.upgrade_url`; 429 `hw_api_rate_limited` na 10 per minuut, gedeeld met de website (mailen telt mee)
+  - **Afwijkend:** een ongeldige waarde geeft 400 `rest_invalid_param`; de website valt dan stil terug op de instelling of de standaard. Een mislukte mail geeft 500 `hw_export_mail_failed` met een eigen melding ("Het rapport kon niet worden verzonden. Probeer het later opnieuw."); de website stuurt terug met `hw_report_mail=failed` en toont "Het rapport kon niet worden verzonden. Controleer je mailinstellingen of SMTP-configuratie." (`hw_get_report_mail_notice()`), wat voor een klant niet bruikbaar is. Bij succes gebruikt de app dezelfde tekst als de website ("Het rapport is verzonden naar …").
+  - Test: `tests/api-exports-smoke.php`.
+- **In de app:** `src/api/exports.ts` en `src/pages/ExportPage.tsx` (`/rapporten/export`, via de knop "Exporteren" op het rapportscherm): formaat (een vergrendeld formaat toont de upgrade-melding van de server en "Bekijk abonnementen", die `upgrade_url` opent via `openExternal`), sjabloon (alleen bij PDF), periode, wat erin zit (financiën, contracten, adviezen), "Downloaden" (op de telefoon "Delen") en "Mail rapport" met een bevestiging die het e-mailadres noemt. Meldingen bij 403 (met de upgradelink), 429 ("Probeer het zo opnieuw") en een mislukte mail. De startkeuzes komen uit `defaults`; is het standaardformaat niet in het pakket, dan staat het eerste beschikbare formaat geselecteerd. `current_quarter`/`current_year` uit oudere instellingen worden `quarter`/`year` (dezelfde periode volgens `hw_export_period_bounds()`). Mailen bij een ander formaat dan PDF stuurt het Maandrapport; de bevestiging noemt het sjabloon.
+  - **Opslaan en delen** (`src/native/saveExport.ts`, bestandsnaam uit `Content-Disposition` via `apiRequestFile()` in `src/api/client.ts`):
+    - Android/iOS: `@capacitor/filesystem` schrijft de base64 in `Directory.Cache` (`exports/<naam>`), `@capacitor/share` opent het deelmenu met dat bestand, daarna wordt het cachebestand verwijderd (ook bij annuleren of een fout). Android deelt via de bestaande FileProvider (`cache-path` in `res/xml/file_paths.xml`).
+    - Tauri: eigen command `save_export` (`src-tauri/src/save_export.rs`) met de Rust-crate `tauri-plugin-dialog`: de bytes gaan als ruwe body mee, de naam (URL-gecodeerd) in de header `X-Export-Filename`. Het command opent het opslaan-venster van het systeem en schrijft met `std::fs`; de frontend ziet het pad niet. Geen `plugin-fs` en geen JS-permissie voor de dialog-plugin; in `capabilities/default.json` staat alleen `allow-save-export`. Maximaal 50 MB, de naam wordt een kale bestandsnaam.
+    - Browser (dev): Blob + `<a download>`.
 
 ## 13. AI-chat
 
@@ -249,7 +266,12 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Uit:** de opgeslagen waarden (als user meta `hw_*`), veldfouten en richtlijnrijen (KPI, grens, huidige waarde, status).
 - **Validatie:** geen cijfers in tekstvelden, KVK van 8 cijfers, bedrag ≥ 0, percentage tussen 0 en 100.
 - **Aanroep nu:** formulier-post, nonce `hw_save_profile`.
-- **Bearer-endpoint:** nee. `/me` geeft alleen basisgegevens van de gebruiker.
+- **Bearer-endpoint:** **ja** (stap 9), alleen Bearer (`includes/api/api-routes-profile.php`):
+  - `GET /profile`: `fields` in de volgorde van de website (key, label, kind, `value`, `edit_value` via `hw_profile_edit_value()`, `display_value`, `options` bij het horecatype, `maxlength`) en `guidelines` uit `hw_profile_guideline_rows()` (type, type_label, `has_latest_entry`, per KPI de richtlijn, huidige waarde, verschil, status, tone, uitleg en de schaal van de meter, zodat de app niets herberekent)
+  - `POST /profile`: opslaan via `hw_save_profile_values()`; 200 met het bijgewerkte profiel en `message`, 400 `hw_profile_invalid` met een melding per veld in `data.fields`
+  - **Afwijkend:** POST in plaats van PUT vanwege de CORS-regels. Een ontbrekend veld telt als leeg, net als in het websiteformulier (de app stuurt altijd alle velden).
+  - Test: `tests/api-profile-smoke.php` (vergelijkt de opgeslagen meta en de richtlijnen met de websitefuncties).
+- **In de app:** `src/api/profile.ts` en `src/pages/ProfilePage.tsx` (`/profiel`): de gegevens, "Bedrijfsprofiel bewerken" met dezelfde velden (numeriek toetsenbord bij KVK, medewerkers, omzet en percentage; keuzelijst voor het horecatype), veldfouten van de server onder het veld, en de KPI-richtlijnen met meter, status en uitleg. In de zijbalk (vanaf 900px) en via de knop "Bedrijfsprofiel" op de accountkaart van het dashboard. De app filtert tijdens het typen geen tekens weg zoals de website; de server valideert.
 
 ## 15. Meldingen-instellingen
 
@@ -355,13 +377,17 @@ Oorspronkelijk plan:
 **Adviezen: klaar (stap 6).** Test: `tests/api-advice-smoke.php`; scherm: `src/pages/AdvicePage.tsx`.
 - ~~`GET /advice?period=latest|week|month`~~
 
-**Rapporten en export:**
-- `GET /reports?period=&anchor=`: rijen, KPI's met groei, inzichtkaarten en periode-opties, zonder SVG-coördinaten
-- `GET /exports?format=pdf|xls|csv|json&template=&period=&include_financials=&include_contracts=`: binair antwoord met `Content-Disposition`
-- `POST /exports/mail`: PDF naar het eigen e-mailadres
+**Rapporten: klaar (stap 7).** Test: `tests/api-reports-smoke.php`; scherm: `src/pages/ReportsPage.tsx`. Geen POST voor "opnieuw genereren": die actie doet op de website niets behalve een melding tonen.
+- ~~`GET /reports?period=&anchor=`: rijen, KPI's met groei, inzichtkaarten en periode-opties, zonder SVG-coördinaten~~
 
-**Profiel en instellingen:**
-- `GET /profile`, `PUT /profile`: via `hw_get_profile_values`/`hw_save_profile_values`, plus de richtlijnrijen en horecatype-opties
+**Export: klaar (stap 8).** Test: `tests/api-exports-smoke.php`; scherm: `src/pages/ExportPage.tsx`. Extra: `GET /exports/options` (formaten met beschikbaarheid, periodes, sjablonen, standaardkeuzes) en `include_advices`. Een ongeldige waarde geeft 400.
+- ~~`GET /exports?format=pdf|xls|csv|json&template=&period=&include_financials=&include_contracts=`: binair antwoord met `Content-Disposition`~~
+- ~~`POST /exports/mail`: PDF naar het eigen e-mailadres~~
+
+**Profiel: klaar (stap 9).** Test: `tests/api-profile-smoke.php`; scherm: `src/pages/ProfilePage.tsx`. `POST /profile` in plaats van `PUT`.
+- ~~`GET /profile`, `PUT /profile`: via `hw_get_profile_values`/`hw_save_profile_values`, plus de richtlijnrijen en horecatype-opties~~
+
+**Instellingen:**
 - `GET /settings`, `PUT /settings/notifications`, `PUT /settings/security`, `PUT /settings/export`
 
 **Abonnement en facturen:**
@@ -381,9 +407,9 @@ Oorspronkelijk plan:
    - 4b. **Documentscanner** (scan + OCR op het toestel + PDF met tekstlaag). Zie open vraag 1.
 5. **Contract-preview en voorbeeldcontracten.** Klaar: pdf.js in de app, en een gedeelde cache voor de voorbeeldanalyse (open vraag 6).
 6. **Adviezen.** Kleine refactor (periode als argument in plaats van `$_GET`). Klaar, met het view model van de adviespagina gedeeld met de API.
-7. **Rapporten.** Refactor van het view model (data los van SVG).
-8. **Export en mail.** Afhankelijk van 7. CSV en XLS moeten de inhoud kunnen teruggeven.
-9. **Bedrijfsprofiel.**
+7. **Rapporten.** Refactor van het view model (data los van SVG). Klaar, met `hw_build_report_data()` gedeeld door de rapportpagina en de API.
+8. **Export en mail.** Klaar: CSV, XLS en JSON geven de inhoud terug zoals de PDF-functies; opslaan/delen per platform (deelmenu op de telefoon, opslaan-venster in Tauri). Zie open vraag 12.
+9. **Bedrijfsprofiel.** Klaar, met de richtlijnen uit `hw_profile_guideline_rows()`. Zie open vraag 13.
 10. **Instellingen** (meldingen, beveiliging, export).
 11. **Abonnement: status, betalingen, facturen, opzeggen.**
 12. **Afrekenen en add-ons.** Pas na een besluit over open vraag 2.
@@ -413,3 +439,23 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
 10. **Label van de adviesperiode.** `hw_advice_period_label()` haalt het week- en maandlabel uit de postdatum van de nieuwste invoer, niet uit de invoerdatum. Na het invoeren van vorige week staat er dus het nummer van deze week, terwijl de cijfers wel bij vorige week horen. Wil je dat ik het label uit de invoerdatum haal (op de website en in de app)?
 
     **Besluit (22-12-2026):** ja. `hw_advice_period_label()` gebruikt nu `hw_advice_post_week_key()` en `hw_advice_post_month_key()`, dezelfde sleutels als de selectie; de postdatum alleen nog als terugval voor oude invoer zonder datum. Geldt voor de website en de app.
+
+11. **Opvallend in de bestaande rapportlogica (stap 7, niet aangepast).** Bij het bouwen van de rapport-API vielen me een paar dingen op de website op. Ik heb niets veranderd; de API geeft dezelfde waarden als de website. Wil je dat ik hier iets aan doe (op de website en in de app)?
+    - (a) **"Opnieuw genereren"** doet niets behalve de melding "Nieuwe versie wordt gegenereerd" en de status "Wordt verwerkt" tonen. Ook "Verwijder" in hetzelfde menu is alleen tekst, zonder actie. Weghalen, of laten staan?
+    - (b) Het kosteninzicht heeft altijd het label **"risico"**, ook als de kosten "blijven beheerst" en de kaart groen is.
+    - (c) Een periode **zonder invoer** krijgt in de tabel de status **"Risico"** (winst 0 telt als verlies). Alleen als er helemaal geen invoer is, staat er "Geen data". De app toont "Geen invoer" voor zo'n rij.
+    - (d) De **betrouwbaarheid** van de inzichten (92%, 86%, 78% en 81%) en op de exportkaarten de **grootte** (248 KB, 312 KB, 212 KB) en **"Gedeeld met: Boekhouder/Intern"** zijn vaste waarden, geen gemeten cijfers. De app toont ze niet.
+    - (e) De verandering van de **winstmarge** staat er als "+6,7%", maar het is een verschil in procentpunten (van 13,3% naar 20,0%). "+6,7 procentpunt" zou duidelijker zijn.
+
+12. **Opvallend in de bestaande exportlogica (stap 8, niet aangepast).** De API geeft dezelfde bestanden als de website. Wil je dat ik hier iets aan doe?
+    - (a) De **exportknoppen op de rapportpagina** sturen `hw_report_period`/`hw_report_anchor` mee, maar de export gebruikt `current_<periode>`. De gekozen periode (bijv. november) wordt dus genegeerd; je krijgt de huidige maand.
+    - (b) De **Excel-export** is een HTML-tabel met de extensie `.xls`. Excel waarschuwt bij het openen, en Numbers en Google Sheets openen hem mogelijk niet goed.
+    - (c) Titels in **CSV/Excel** bevatten HTML-entiteiten (bijv. `&#8211;` in plaats van –).
+    - (d) Een titel die met `=`, `+`, `-` of `@` begint, kan in Excel als **formule** worden uitgevoerd (CSV-injectie).
+    - (e) De pagina **Export-instellingen** kent 5 periodes, de export accepteert er 7 (ook `current_quarter` en `current_year`, met dezelfde grenzen als `quarter` en `year`). De app toont de 5 en zet een opgeslagen `current_quarter`/`current_year` om naar `quarter`/`year`.
+
+13. **Opvallend in de bestaande profiellogica (stap 9, niet aangepast).** De API geeft en bewaart hetzelfde als de website. Wil je dat ik hier iets aan doe?
+    - (a) Een leeg veld toont een **standaardwaarde** alsof het de eigen gegevens zijn: "Horecawaarheid Demo", Restaurant / horeca, Arnhem, 12 medewerkers, € 18.000 maandomzet en 30% doel. Wie zonder te kijken op opslaan drukt, bewaart die waarden ook.
+    - (b) De **KPI-richtlijnen** gaan over de week van de laatst *aangemaakte* invoer (`hw_get_latest_post_for_user()` sorteert op postdatum; `hw_calculate_financials()` telt daarna de dagomzet en weekkosten van die week op). Voer je achteraf een oudere week in, dan tonen de richtlijnen die oudere week in plaats van de nieuwste. Hetzelfde soort verschil als bij open vraag 10.
+    - (c) Een **backslash** in een tekstveld verdwijnt bij opslaan: `hw_save_profile_values()` doet `wp_unslash()` en `update_user_meta()` doet dat nog een keer. Op de website en in de app.
+    - (d) De bedragen worden opgeslagen als tekst met een **harde spatie** na het euroteken ("€ 25.000"); de API geeft die zo door in `value` en `display_value`.
