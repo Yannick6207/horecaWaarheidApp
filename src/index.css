@@ -865,6 +865,8 @@ a.button {
 
   .layout-nav-logo {
     display: block;
+    width: 140px;
+    max-width: 100%;
   }
 
   .layout-nav-footer {
