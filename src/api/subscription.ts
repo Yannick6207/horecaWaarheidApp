@@ -7,6 +7,9 @@
  * - GET  /invoices/{id}/pdf                   de factuur-PDF (alleen de eigenaar, anders 404)
  * - GET  /subscription/cancel-preview         gegevens en teksten van de opzegpagina
  * - POST /subscription/cancel                 reason, note
+ * - GET  /subscription/plans                  de pakketkaarten (alleen lezen)
+ * - GET  /subscription/addons                 extra capaciteit: tegoed, extra gebruikers, producten
+ * - POST /subscription/addons/{id}/cancel     een extra gebruiker stoppen
  *
  * Opzeggen geeft:
  * - 400 hw_cancel_reason_required (data.fields.reason)
@@ -16,8 +19,12 @@
  *
  * Let op: GET /subscription doet hetzelfde als Mijn abonnement op de website
  * (hw_ensure_user_subscription_history) en kan dus betaalrecords en facturen
- * aanmaken (open vraag 15c). Kiezen, upgraden en add-ons gaan via de website
- * (manage_url).
+ * aanmaken (open vraag 15c). Kiezen, upgraden en add-ons kopen gaan via de
+ * website (manage_url); de app toont prijzen en die knoppen alleen in de
+ * browser en Tauri (src/native/purchaseLinks.ts).
+ *
+ * Een extra gebruiker stoppen geeft 404 hw_addon_not_found (niet van jou) of
+ * 502 hw_addon_cancel_failed (Mollie).
  */
 import { apiRequest, apiRequestFile } from './client'
 
@@ -169,6 +176,84 @@ export interface CancelResult {
   subscription: SubscriptionDetails
 }
 
+export interface Plan {
+  id: string
+  name: string
+  amount_cents: number
+  currency: string
+  /** Bijv. "€ 49,00 p/m" of "€ 0". */
+  price_label: string
+  target: string
+  /** "Meest gekozen". */
+  popular: boolean
+  /** De eerste zeven functies, zoals de kaart op de website. */
+  features: FilterOption[]
+  limits: { monthly_analyses: number; stored_analyses: number; monthly_ai_chat: number; users: number }
+  /** Bijv. "Analyses: 100 p/m". */
+  limit_labels: string[]
+  current: boolean
+}
+
+export interface PlansOverview {
+  current_plan: string
+  plans: Plan[]
+  manage_url: string
+}
+
+export interface AddonProduct {
+  key: string
+  label: string
+  resource: string
+  quantity: number
+  amount_cents: number
+  currency: string
+  /** Met " p/m" bij een extra gebruiker. */
+  amount_label: string
+  recurring: boolean
+}
+
+export interface AddonCredit {
+  id: number
+  resource: string
+  /** Analyses, Opslag of AI-chat. */
+  label: string
+  amount_total: number
+  amount_remaining: number
+  expires_at: string | null
+  expires_label: string
+  /** Bijv. "7 van 10 resterend - geldig t/m 01-03-2027". */
+  text: string
+}
+
+export interface ExtraUser {
+  id: number
+  quantity: number
+  active_until: string | null
+  active_until_label: string
+  /** "Actief t/m 15-01-2027". */
+  text: string
+  /** Alleen als de verlenging nog loopt. */
+  can_cancel: boolean
+}
+
+export interface AddonsOverview {
+  plan: string
+  intro: string
+  /** false bij Free: dan staat de reden in message en zijn er geen producten. */
+  available: boolean
+  message: string
+  products: AddonProduct[]
+  credits: AddonCredit[]
+  extra_users: ExtraUser[]
+  manage_url: string
+}
+
+export interface AddonCancelResult {
+  status: 'cancelled'
+  message: string
+  addons: AddonsOverview
+}
+
 export interface InvoiceFile {
   data: ArrayBuffer
   filename: string
@@ -192,6 +277,19 @@ function normalizePage<T, F>(data: Paged<T, F>, filters: F): Paged<T, F> {
     total: Number(data.total) || 0,
     total_pages: Math.max(page, Number(data.total_pages) || 1),
     filters,
+  }
+}
+
+function normalizeAddons(data: AddonsOverview): AddonsOverview {
+  return {
+    ...data,
+    available: data.available === true,
+    intro: text(data.intro),
+    message: text(data.message),
+    products: list(data.products),
+    credits: list(data.credits),
+    extra_users: list(data.extra_users),
+    manage_url: text(data.manage_url),
   }
 }
 
@@ -243,6 +341,24 @@ export const subscriptionApi = {
         payments: text(data.confirmation?.payments),
       },
     }
+  },
+
+  /** GET /subscription/plans */
+  async plans(signal?: AbortSignal): Promise<PlansOverview> {
+    const data = await apiRequest<PlansOverview>('/subscription/plans', { signal })
+    const plans = list<Plan>(data.plans).map((plan) => ({ ...plan, features: list<FilterOption>(plan.features), limit_labels: list<string>(plan.limit_labels) }))
+    return { current_plan: text(data.current_plan), plans, manage_url: text(data.manage_url) }
+  },
+
+  /** GET /subscription/addons */
+  async addons(signal?: AbortSignal): Promise<AddonsOverview> {
+    return normalizeAddons(await apiRequest<AddonsOverview>('/subscription/addons', { signal }))
+  },
+
+  /** POST /subscription/addons/{id}/cancel */
+  async cancelAddon(id: number, signal?: AbortSignal): Promise<AddonCancelResult> {
+    const data = await apiRequest<AddonCancelResult>(`/subscription/addons/${encodeURIComponent(String(id))}/cancel`, { method: 'POST', body: {}, signal })
+    return { ...data, addons: normalizeAddons(data.addons) }
   },
 
   /** POST /subscription/cancel */

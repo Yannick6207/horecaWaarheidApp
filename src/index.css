@@ -723,6 +723,50 @@ a.button {
   display: block;
 }
 
+.plan-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1rem;
+}
+
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.plan-current {
+  outline: 2px solid var(--green);
+}
+
+.plan-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.plan-price {
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-features,
+.plan-limits {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.plan-limits {
+  color: var(--muted);
+}
+
+.plan-card > .button {
+  margin-top: auto;
+}
+
 .pagination {
   display: flex;
   justify-content: space-between;

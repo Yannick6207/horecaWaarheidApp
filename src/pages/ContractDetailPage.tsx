@@ -4,10 +4,9 @@ import { contractsApi, type ContractDetail } from '../api/contracts'
 import { isApiError } from '../api/http'
 import { ContractAnalysisView } from '../components/ContractAnalysisView'
 import { FullPageSpinner } from '../components/FullPageSpinner'
-import { sitePage } from '../config'
 import { endDateLabel, statusTone } from '../lib/contracts'
-import { openExternal } from '../native/openExternal'
 import type { ContractsLocationState } from './ContractsPage'
+import { UpgradeLink } from '../components/UpgradeLink'
 
 /** Zo vaak de status opvragen zolang de analyse loopt, net als de website. */
 export const STATUS_POLL_MS = 2500
@@ -231,9 +230,7 @@ function Contract({
           <div className={`alert ${notice.tone === 'error' ? 'alert-error' : 'alert-info'}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
             <p>{notice.text}</p>
             {notice.upgrade && (
-              <button className="button button-link" type="button" onClick={() => void openExternal(sitePage('abonnementen'))}>
-                Bekijk abonnementen op de website
-              </button>
+              <UpgradeLink />
             )}
           </div>
         )}
@@ -257,9 +254,7 @@ function Contract({
         {!detail.can_reanalyse && !processing && (
           <p className="field-hint">
             Je analyselimiet voor deze maand is bereikt.{' '}
-            <button className="button button-link" type="button" onClick={() => void openExternal(sitePage('abonnementen'))}>
-              Bekijk abonnementen op de website
-            </button>
+            <UpgradeLink />
           </p>
         )}
       </section>

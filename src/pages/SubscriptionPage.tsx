@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { isApiError } from '../api/http'
 import {
   subscriptionApi,
+  type AddonsOverview,
+  type ExtraUser,
   type FilterOption,
   type Invoice,
   type InvoicesPage,
@@ -13,8 +15,7 @@ import {
   type UsageItem,
 } from '../api/subscription'
 import { FullPageSpinner } from '../components/FullPageSpinner'
-import { sitePage } from '../config'
-import { isSiteUrl, openExternal } from '../native/openExternal'
+import { canShowPurchaseOptions } from '../native/purchaseLinks'
 import { saveExport } from '../native/saveExport'
 import { getPlatform } from '../platform'
 
@@ -29,15 +30,12 @@ export interface SubscriptionLocationState {
 
 const TONES: Record<StatusTone, string> = { paid: 'tone-green', failed: 'tone-red', pending: 'tone-orange', cancelled: 'tone-neutral', refunded: 'tone-neutral' }
 
-/** Abonnementenpagina van de server als die op de eigen website staat, anders de vaste pagina. */
-function manageUrl(url: string): string {
-  return isSiteUrl(url) ? url : sitePage('abonnementen')
-}
-
 /**
- * Mijn abonnement, zoals op de website: status en gegevens, verbruik, de
- * betalingsgeschiedenis en de facturen. Wijzigen gaat via de website; add-ons
- * (extra capaciteit) staan nog niet in de app (stap 12).
+ * Mijn abonnement, zoals op de website: status en gegevens, verbruik, extra
+ * capaciteit, de betalingsgeschiedenis en de facturen. Wijzigen en bijkopen
+ * gaan via /abonnement/pakketten naar de website; op iOS en Android staan die
+ * knoppen er niet (canShowPurchaseOptions). Een extra gebruiker stoppen en
+ * opzeggen kunnen overal.
  */
 export function SubscriptionPage() {
   const [load, setLoad] = useState<Load<SubscriptionDetails>>({ kind: 'loading' })
@@ -106,6 +104,7 @@ export function SubscriptionPage() {
         </p>
       )}
       <DetailsCard subscription={data} />
+      <AddonsCard />
       <PaymentsCard />
       <InvoicesCard />
     </main>
@@ -113,6 +112,7 @@ export function SubscriptionPage() {
 }
 
 function DetailsCard({ subscription: s }: { subscription: SubscriptionDetails }) {
+  const purchase = canShowPurchaseOptions()
   const rows: Array<[string, string]> = [
     ['Huidig abonnement', s.plan_label || s.name || s.plan],
     ['Status', s.status_label],
@@ -144,28 +144,31 @@ function DetailsCard({ subscription: s }: { subscription: SubscriptionDetails })
           <p className="muted small">Actuele stand op basis van je huidige pakket en geregistreerde gebruik.</p>
           <ul className="stack usage-list">
             {s.usage.map((item) => (
-              <UsageRow key={item.key} item={item} />
+              <UsageRow key={item.key} item={item} plan={s.plan} purchase={purchase} />
             ))}
           </ul>
         </>
       )}
 
-      <div className="button-row">
-        <button className="button button-primary" type="button" onClick={() => void openExternal(manageUrl(s.manage_url))}>
-          Wijzigen
-        </button>
-        {s.can_cancel && (
-          <Link className="button button-secondary" to="/abonnement/opzeggen">
-            Opzeggen
-          </Link>
-        )}
-      </div>
-      <p className="muted small">Wijzigen opent de abonnementenpagina van de website.</p>
+      {(purchase || s.can_cancel) && (
+        <div className="button-row">
+          {purchase && (
+            <Link className="button button-primary" to="/abonnement/pakketten">
+              Wijzigen
+            </Link>
+          )}
+          {s.can_cancel && (
+            <Link className="button button-secondary" to="/abonnement/opzeggen">
+              Opzeggen
+            </Link>
+          )}
+        </div>
+      )}
     </section>
   )
 }
 
-function UsageRow({ item }: { item: UsageItem }) {
+function UsageRow({ item, plan, purchase }: { item: UsageItem; plan: string; purchase: boolean }) {
   const max = Math.max(1, item.limit)
   const state = item.reached ? ' usage-reached' : item.warning ? ' usage-warning' : ''
 
@@ -196,7 +199,172 @@ function UsageRow({ item }: { item: UsageItem }) {
         </div>
       )}
       {item.warning && <p className="alert alert-warning small">Je hebt 80% of meer van deze pakketlimiet gebruikt.</p>}
+      {/* Zoals de website: bijkopen niet bij Free, upgraden niet bij Pro. */}
+      {item.reached && purchase && (
+        <div className="button-row">
+          {plan !== 'free' && (
+            <Link className="button button-secondary button-small" to="/abonnement/pakketten#extra-capaciteit">
+              Extra capaciteit kopen
+            </Link>
+          )}
+          {plan !== 'pro' && (
+            <Link className="button button-secondary button-small" to="/abonnement/pakketten">
+              Upgrade abonnement
+            </Link>
+          )}
+        </div>
+      )}
     </li>
+  )
+}
+
+/**
+ * Extra capaciteit: actief tegoed en extra gebruikers (overal), met
+ * "Opzeggen" voor een extra gebruiker zoals op de website. Bijkopen alleen
+ * in de browser en Tauri, via /abonnement/pakketten.
+ */
+function AddonsCard() {
+  const [load, setLoad] = useState<Load<AddonsOverview>>({ kind: 'loading' })
+  const [reloadKey, setReloadKey] = useState(0)
+  const [confirm, setConfirm] = useState<ExtraUser | null>(null)
+  const [busyId, setBusyId] = useState<number | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const action = useRef<AbortController | null>(null)
+  const purchase = canShowPurchaseOptions()
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoad({ kind: 'loading' })
+
+    subscriptionApi
+      .addons(controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return
+        setLoad({ kind: 'ready', data })
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        if (isApiError(err) && err.status === 401) return
+        setLoad({ kind: 'error', message: isApiError(err) ? err.message : 'De extra capaciteit kon niet geladen worden.' })
+      })
+
+    return () => controller.abort()
+  }, [reloadKey])
+
+  useEffect(() => () => action.current?.abort(), [])
+
+  const stop = (user: ExtraUser) => {
+    setConfirm(null)
+    action.current?.abort()
+    const controller = new AbortController()
+    action.current = controller
+    setBusyId(user.id)
+    setNotice(null)
+
+    subscriptionApi
+      .cancelAddon(user.id, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return
+        setLoad({ kind: 'ready', data: result.addons })
+        setNotice({ tone: 'success', text: result.message })
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        if (isApiError(err) && err.status === 401) return
+        setNotice({ tone: 'error', text: isApiError(err) ? err.message : 'De extra gebruiker kon niet worden opgezegd. Probeer het opnieuw.' })
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setBusyId(null)
+      })
+  }
+
+  return (
+    <section className="card" id="extra-capaciteit" aria-labelledby="extra-capaciteit-title">
+      <h2 id="extra-capaciteit-title">Extra capaciteit</h2>
+      {load.kind === 'loading' && <FullPageSpinner label="Extra capaciteit laden…" />}
+      {load.kind === 'error' && (
+        <>
+          <p className="alert alert-error" role="alert">
+            {load.message}
+          </p>
+          <button className="button button-secondary" type="button" onClick={() => setReloadKey((k) => k + 1)}>
+            Opnieuw proberen
+          </button>
+        </>
+      )}
+      {load.kind === 'ready' && (
+        <>
+          {notice && (
+            <p className={`alert alert-${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
+              {notice.text}
+            </p>
+          )}
+          {load.data.credits.length === 0 && load.data.extra_users.length === 0 ? (
+            <p className="muted">Geen extra capaciteit actief.</p>
+          ) : (
+            <ul className="list">
+              {load.data.credits.map((credit) => (
+                <li key={`credit-${credit.id}`} className="list-row">
+                  <strong>{credit.label}</strong>
+                  <span>{credit.text}</span>
+                </li>
+              ))}
+              {load.data.extra_users.map((user) => (
+                <li key={`user-${user.id}`} className="list-row">
+                  <span>
+                    <strong>Extra gebruiker</strong>
+                    <small className="muted usage-description">{user.text}</small>
+                  </span>
+                  {user.can_cancel && (
+                    <button className="button button-secondary button-small" type="button" disabled={busyId !== null} onClick={() => setConfirm(user)}>
+                      {busyId === user.id ? 'Bezig…' : 'Opzeggen'}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {purchase && (
+            <Link className="button button-secondary" to="/abonnement/pakketten#extra-capaciteit">
+              Extra capaciteit bijkopen
+            </Link>
+          )}
+        </>
+      )}
+      {confirm && <ConfirmStopDialog user={confirm} onConfirm={() => stop(confirm)} onCancel={() => setConfirm(null)} />}
+    </section>
+  )
+}
+
+function ConfirmStopDialog({ user, onConfirm, onCancel }: { user: ExtraUser; onConfirm: () => void; onCancel: () => void }) {
+  const keepButton = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    keepButton.current?.focus()
+  }, [])
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') onCancel()
+  }
+
+  return (
+    <div className="dialog-backdrop" onKeyDown={onKeyDown}>
+      <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="stop-user-title" aria-describedby="stop-user-text">
+        <h2 id="stop-user-title">Extra gebruiker opzeggen?</h2>
+        <p id="stop-user-text">
+          De extra gebruiker wordt niet meer verlengd en blijft beschikbaar tot het einde van de betaalde maand
+          {user.active_until_label ? ` (${user.active_until_label})` : ''}.
+        </p>
+        <div className="stack">
+          <button ref={keepButton} className="button button-secondary" type="button" onClick={onCancel}>
+            Behouden
+          </button>
+          <button className="button button-danger" type="button" onClick={onConfirm}>
+            Opzeggen
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 

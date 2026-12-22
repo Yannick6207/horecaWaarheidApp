@@ -4,9 +4,10 @@ import { exportsApi, type ExportFormat, type ExportOptions, type ExportSelection
 import { isApiError } from '../api/http'
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import { sitePage } from '../config'
-import { isSiteUrl, openExternal } from '../native/openExternal'
+import { isSiteUrl } from '../native/openExternal'
 import { saveExport } from '../native/saveExport'
 import { getPlatform } from '../platform'
+import { UpgradeLink } from '../components/UpgradeLink'
 
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; options: ExportOptions }
 
@@ -223,9 +224,7 @@ export function ExportPage() {
         {format && !format.available && (
           <div className="alert alert-warning">
             <p>{format.upgrade_message || 'Dit formaat zit niet in je abonnement.'}</p>
-            <button className="button button-link" type="button" onClick={() => void openExternal(upgradeUrl(options.upgrade_url))}>
-              Bekijk abonnementen
-            </button>
+            <UpgradeLink label="Bekijk abonnementen" url={options.upgrade_url} />
           </div>
         )}
 
@@ -278,9 +277,7 @@ export function ExportPage() {
         <div className={`alert alert-${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
           <p>{notice.text}</p>
           {notice.upgrade && (
-            <button className="button button-link" type="button" onClick={() => void openExternal(noticeUpgradeUrl)}>
-              Bekijk abonnementen
-            </button>
+            <UpgradeLink label="Bekijk abonnementen" url={noticeUpgradeUrl} />
           )}
         </div>
       )}

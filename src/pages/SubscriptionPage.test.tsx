@@ -3,15 +3,26 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/http'
-import { subscriptionApi, type InvoicesPage, type PaymentsPage, type SubscriptionDetails } from '../api/subscription'
+import { subscriptionApi, type AddonsOverview, type InvoicesPage, type PaymentsPage, type SubscriptionDetails } from '../api/subscription'
 import { sitePage } from '../config'
 import { openExternal } from '../native/openExternal'
 import { saveExport } from '../native/saveExport'
+import { getPlatform } from '../platform'
 import { SubscriptionPage } from './SubscriptionPage'
 
 vi.mock('../api/subscription', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/subscription')>()),
-  subscriptionApi: { get: vi.fn(), payments: vi.fn(), invoices: vi.fn(), invoicePdf: vi.fn(), cancelPreview: vi.fn(), cancel: vi.fn() },
+  subscriptionApi: {
+    get: vi.fn(),
+    payments: vi.fn(),
+    invoices: vi.fn(),
+    invoicePdf: vi.fn(),
+    cancelPreview: vi.fn(),
+    cancel: vi.fn(),
+    plans: vi.fn(),
+    addons: vi.fn(),
+    cancelAddon: vi.fn(),
+  },
 }))
 vi.mock('../native/saveExport', () => ({ saveExport: vi.fn() }))
 vi.mock('../native/openExternal', async (importOriginal) => ({
@@ -137,6 +148,28 @@ const invoices: InvoicesPage = {
   filters: { statuses: [{ key: 'paid', label: 'Betaald' }] },
 }
 
+const addons: AddonsOverview = {
+  plan: 'basic',
+  intro: 'Analyse-, opslag- en AI-chatbundels zijn 90 dagen geldig.',
+  available: true,
+  message: '',
+  products: [],
+  credits: [
+    {
+      id: 1,
+      resource: 'analyses',
+      label: 'Analyses',
+      amount_total: 10,
+      amount_remaining: 7,
+      expires_at: '2027-03-01T00:00:00+01:00',
+      expires_label: '01-03-2027',
+      text: '7 van 10 resterend - geldig t/m 01-03-2027',
+    },
+  ],
+  extra_users: [{ id: 4, quantity: 1, active_until: '2027-01-15T00:00:00+01:00', active_until_label: '15-01-2027', text: 'Actief t/m 15-01-2027', can_cancel: true }],
+  manage_url: sitePage('mijn-abonnement') + '#extra-capaciteit',
+}
+
 const emptyPage = { items: [], page: 1, per_page: 10, total: 0, total_pages: 1 }
 
 let container: HTMLDivElement
@@ -197,6 +230,8 @@ beforeEach(() => {
   open.mockReset()
   api.payments.mockResolvedValue(payments)
   api.invoices.mockResolvedValue(invoices)
+  api.addons.mockResolvedValue(addons)
+  vi.mocked(getPlatform).mockReturnValue('web')
 })
 
 afterEach(() => {
@@ -247,12 +282,98 @@ describe('SubscriptionPage', () => {
     expect(container.querySelector('a[href="/abonnement/opzeggen"]')?.textContent).toBe('Opzeggen')
   })
 
-  it('Wijzigen opent de abonnementenpagina van de website; een vreemde URL wordt de vaste pagina', async () => {
-    api.get.mockResolvedValueOnce({ ...subscription, manage_url: 'https://example.com/abonnementen/' })
+  it('browser en Tauri: Wijzigen gaat naar de pakketten; bij een bereikte limiet bijkopen en upgraden', async () => {
+    const reached = { ...subscription.usage[0], reached: true, warning: false, percentage: 100 }
+    api.get.mockResolvedValueOnce({ ...subscription, usage: [reached] })
     await mount()
 
-    await click(button('Wijzigen'))
-    expect(open).toHaveBeenCalledWith(sitePage('abonnementen'))
+    const links = Array.from(container.querySelectorAll('a')).map((a) => [a.textContent, a.getAttribute('href')])
+    expect(links).toContainEqual(['Wijzigen', '/abonnement/pakketten'])
+    expect(links).toContainEqual(['Extra capaciteit kopen', '/abonnement/pakketten#extra-capaciteit'])
+    expect(links).toContainEqual(['Upgrade abonnement', '/abonnement/pakketten'])
+    expect(links).toContainEqual(['Extra capaciteit bijkopen', '/abonnement/pakketten#extra-capaciteit'])
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('bereikte limiet: geen bijkopen bij Free, geen upgrade bij Pro (zoals de website)', async () => {
+    const reached = { ...subscription.usage[0], reached: true }
+    api.get.mockResolvedValueOnce({ ...subscription, plan: 'free', usage: [reached] })
+    await mount()
+    expect(text()).toContain('Upgrade abonnement')
+    expect(text()).not.toContain('Extra capaciteit kopen')
+    act(() => root.unmount())
+    container.remove()
+
+    api.get.mockResolvedValueOnce({ ...subscription, plan: 'pro', usage: [reached] })
+    await mount()
+    expect(text()).toContain('Extra capaciteit kopen')
+    expect(text()).not.toContain('Upgrade abonnement')
+  })
+
+  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: geen knoppen naar kopen of wijzigen, wel opzeggen en extra capaciteit', async (platform) => {
+    vi.mocked(getPlatform).mockReturnValue(platform)
+    const reached = { ...subscription.usage[0], reached: true }
+    api.get.mockResolvedValueOnce({ ...subscription, usage: [reached] })
+    await mount()
+
+    expect(text()).not.toContain('Wijzigen')
+    expect(text()).not.toContain('Extra capaciteit kopen')
+    expect(text()).not.toContain('Upgrade abonnement')
+    expect(text()).not.toContain('bijkopen')
+    expect(container.querySelector('a[href^="/abonnement/pakketten"]')).toBeNull()
+    expect(container.querySelector('a[href="/abonnement/opzeggen"]')?.textContent).toBe('Opzeggen')
+    expect(card('extra-capaciteit').textContent).toContain('7 van 10 resterend - geldig t/m 01-03-2027')
+    expect(button('Opzeggen', card('extra-capaciteit'))).toBeTruthy()
+  })
+
+  it('extra capaciteit: tegoed en extra gebruiker; opzeggen na bevestiging', async () => {
+    api.get.mockResolvedValueOnce(subscription)
+    api.cancelAddon.mockResolvedValueOnce({
+      status: 'cancelled',
+      message: 'De extra gebruiker is opgezegd en blijft beschikbaar tot het einde van de betaalde maand.',
+      addons: { ...addons, extra_users: [{ ...addons.extra_users[0], can_cancel: false }] },
+    })
+    await mount()
+
+    expect(norm(card('extra-capaciteit').textContent)).toContain('Analyses7 van 10 resterend')
+    expect(card('extra-capaciteit').textContent).toContain('Actief t/m 15-01-2027')
+
+    await click(button('Opzeggen', card('extra-capaciteit')))
+    const dialog = container.querySelector<HTMLElement>('[role="alertdialog"]')!
+    expect(dialog.textContent).toContain('(15-01-2027)')
+    expect(document.activeElement?.textContent).toBe('Behouden')
+    await click(button('Behouden', dialog))
+    expect(api.cancelAddon).not.toHaveBeenCalled()
+
+    await click(button('Opzeggen', card('extra-capaciteit')))
+    await click(button('Opzeggen', container.querySelector<HTMLElement>('[role="alertdialog"]')!))
+
+    expect(api.cancelAddon).toHaveBeenCalledWith(4, expect.any(AbortSignal))
+    expect(card('extra-capaciteit').querySelector('[role="status"]')?.textContent).toContain('De extra gebruiker is opgezegd')
+    expect(Array.from(card('extra-capaciteit').querySelectorAll('button')).some((b) => b.textContent === 'Opzeggen')).toBe(false)
+  })
+
+  it('extra capaciteit: fout bij opzeggen in het blok; leeg; en fout bij laden met opnieuw proberen', async () => {
+    api.get.mockResolvedValueOnce(subscription)
+    api.cancelAddon.mockRejectedValueOnce(new ApiError(502, 'hw_addon_cancel_failed', 'De extra gebruiker kon niet veilig worden opgezegd. Probeer het opnieuw.'))
+    await mount()
+
+    await click(button('Opzeggen', card('extra-capaciteit')))
+    await click(button('Opzeggen', container.querySelector<HTMLElement>('[role="alertdialog"]')!))
+    expect(card('extra-capaciteit').querySelector('[role="alert"]')?.textContent).toContain('niet veilig worden opgezegd')
+    expect(button('Opzeggen', card('extra-capaciteit')).disabled).toBe(false)
+    act(() => root.unmount())
+    container.remove()
+
+    api.get.mockResolvedValueOnce(subscription)
+    api.addons.mockReset()
+    api.addons
+      .mockRejectedValueOnce(new ApiError(0, 'network_error', 'Geen verbinding met de server.'))
+      .mockResolvedValueOnce({ ...addons, credits: [], extra_users: [] })
+    await mount()
+    expect(card('extra-capaciteit').querySelector('[role="alert"]')?.textContent).toBe('Geen verbinding met de server.')
+    await click(button('Opnieuw proberen', card('extra-capaciteit')))
+    expect(card('extra-capaciteit').textContent).toContain('Geen extra capaciteit actief.')
   })
 
   it('opgezegd: "Actief tot", geen Opzeggen en de melding van het opzegscherm', async () => {

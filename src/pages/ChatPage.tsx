@@ -11,8 +11,7 @@ import {
 import { isApiError } from '../api/http'
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import { formatChatTime } from '../lib/format'
-import { sitePage } from '../config'
-import { openExternal } from '../native/openExternal'
+import { UpgradeLink } from '../components/UpgradeLink'
 
 /** Zelfde welkomsttekst als de chat op de website (hw_ai_chat_welcome_message). */
 export const WELCOME_MESSAGE = 'Hallo! Ik ben de HorecaWaarheid Assistent. Waar kan ik je vandaag mee helpen?'
@@ -337,9 +336,7 @@ export function ChatPage() {
             <div className={`alert ${notice.tone === 'error' ? 'alert-error' : 'alert-info'} chat-notice`} role={notice.tone === 'error' ? 'alert' : 'status'}>
               <p>{notice.text}</p>
               {notice.upgrade && (
-                <button className="button button-link" type="button" onClick={() => void openExternal(sitePage('abonnementen'))}>
-                  Bekijk abonnementen op de website
-                </button>
+                <UpgradeLink />
               )}
             </div>
           )}

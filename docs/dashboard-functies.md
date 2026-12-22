@@ -57,8 +57,8 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 | 17 | Export-instellingen | formulier-post + nonce | **Ja** (stap 10): `GET /settings`, `POST /settings/export` |
 | 18 | Mijn abonnement (status, verbruik, betalingen) | shortcode (GET) | **Ja** (stap 11): `GET /subscription`, `GET /subscription/payments` |
 | 19 | Abonnement opzeggen | `admin_post_hw_subscription_cancel` + nonce | **Ja** (stap 11): `GET /subscription/cancel-preview`, `POST /subscription/cancel` |
-| 20 | Abonnement kiezen en afrekenen (Mollie) | `admin_post_*` + nonce, redirect naar Mollie | Nee |
-| 21 | Capaciteit-add-ons kopen of stoppen | `admin_post_*` + nonce, redirect naar Mollie | Nee |
+| 20 | Abonnement kiezen en afrekenen (Mollie) | `admin_post_*` + nonce, redirect naar Mollie | **Alleen lezen** (stap 12): `GET /subscription/plans`; kiezen en afrekenen op de website (open vraag 2) |
+| 21 | Capaciteit-add-ons kopen of stoppen | `admin_post_*` + nonce, redirect naar Mollie | **Ja** (stap 12): `GET /subscription/addons`, `POST /subscription/addons/{id}/cancel`; kopen op de website |
 | 22 | Facturen (lijst, PDF downloaden, factuurgegevens) | shortcode + `admin_post_hw_invoice_download` + nonce | **Ja** (stap 11): `GET /invoices`, `GET /invoices/{id}/pdf` (factuurgegevens niet) |
 | 23 | Account verwijderen | `admin_post_hw_delete_account` + nonce | **Ja**: `/account/delete-preview`, `/account/delete` |
 | 24 | Login, 2FA, uitloggen, registreren | formulier-post | **Ja**: `/auth/*`, `/me` |
@@ -308,8 +308,8 @@ De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **M
   - `GET /subscription/payments?page=&status=&plan=`: `items` (datum, pakket, bedrag, korting, status met `status_label` en `status_tone`, `reference` alleen als echte Mollie-referentie), `page`, `per_page` (10), `total`, `total_pages` en `filters` (statussen en pakketten die voorkomen).
   - Test: `tests/api-subscription-smoke.php`.
   - **Afwijkend:** de betaalreferentie alleen van de eigen gebruiker, zoals een klant hem op de website ziet; beheerders zien op de website ook interne referenties.
-- **In de app:** `src/api/subscription.ts` en `src/pages/SubscriptionPage.tsx` (`/abonnement`): de gegevens zoals op de website, het verbruik met balk (onbeperkt: geen balk), de waarschuwing bij 80% en het add-on-tegoed als tekst, de betalingsgeschiedenis en de facturen (functie 22), elk met statusfilter (betalingen ook per pakket), "Vorige"/"Volgende" en een eigen laad-, lege- en foutstatus. "Wijzigen" opent `manage_url` via `openExternal` (alleen een URL van de eigen website, anders de vaste abonnementenpagina); "Opzeggen" staat er alleen als `can_cancel`. Bereikbaar via de zijbalk (vanaf 900px), "Meer" op de telefoon en de knop "Mijn abonnement" op de abonnementskaart van het dashboard.
-  - **Afwijkend in de weergave:** filteren gebeurt meteen bij een keuze (geen knop "Filteren"). Bij een bereikte limiet toont de app niet de knoppen "Extra capaciteit kopen" en "Upgrade abonnement"; add-ons (functie 21) staan nog niet in de app (stap 12, open vraag 2), wijzigen kan via "Wijzigen".
+- **In de app:** `src/api/subscription.ts` en `src/pages/SubscriptionPage.tsx` (`/abonnement`): de gegevens zoals op de website, het verbruik met balk (onbeperkt: geen balk), de waarschuwing bij 80% en het add-on-tegoed als tekst, de betalingsgeschiedenis en de facturen (functie 22), elk met statusfilter (betalingen ook per pakket), "Vorige"/"Volgende" en een eigen laad-, lege- en foutstatus. "Wijzigen" gaat (sinds stap 12) naar `/abonnement/pakketten` en staat er alleen in de browser en Tauri (open vraag 2); "Opzeggen" staat er alleen als `can_cancel`, op alle platforms. Bereikbaar via de zijbalk (vanaf 900px), "Meer" op de telefoon en de knop "Mijn abonnement" op de abonnementskaart van het dashboard.
+  - **Afwijkend in de weergave:** filteren gebeurt meteen bij een keuze (geen knop "Filteren"). Bij een bereikte limiet staan "Extra capaciteit kopen" (niet bij Free) en "Upgrade abonnement" (niet bij Pro) er sinds stap 12, zoals op de website, maar alleen in de browser en Tauri; ze gaan naar `/abonnement/pakketten`.
   - Let op: `GET /subscription` doet hetzelfde als de pagina en kan dus betaalrecords en facturen aanmaken (open vraag 15c).
 
 ## 19. Abonnement opzeggen
@@ -332,7 +332,11 @@ De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **M
 - **In:** plan, periode (maanden), korting- of toegangscode en factuurgegevens van de klant (`hw_save_invoice_customer_meta`).
 - **Uit:** een redirect naar de Mollie-checkout. Na betaling activeert de webhook het abonnement en volgt de bevestigingspagina.
 - **Aanroep nu:** `admin_post_*` + nonce, redirect naar een externe URL.
-- **Bearer-endpoint:** nee. Zie open vraag 2 (regels van de App Store en Google Play).
+- **Bearer-endpoint:** alleen lezen (stap 12, besluit open vraag 2):
+  - `GET /subscription/plans`: `current_plan`, `plans[]` (id, naam, `amount_cents`, `price_label`, doelgroep, `popular`, `features` (de eerste zeven, zoals de kaart), `limits`, `limit_labels` (de vier regels van de kaart) en `current`) en `manage_url` (de pagina Abonnementen).
+  - **Afwijkend:** roept `hw_ensure_user_subscription_history()` niet aan; de pagina Abonnementen doet dat wel (na het bepalen van het huidige pakket, dus zonder invloed op de kaarten).
+  - Test: `tests/api-subscription-plans-smoke.php`.
+- **In de app:** `src/pages/PlansPage.tsx` (`/abonnement/pakketten`, via "Wijzigen" op Mijn abonnement): de pakketkaarten en het blok Extra capaciteit (functie 21). "Kies pakket" en "Upgrade abonnement" openen de pagina Abonnementen in de browser; daar kies je opnieuw, want een pakket kiezen gaat met een nonce-formulier en heeft geen link per pakket. De app zegt erbij dat je op de website inlogt met hetzelfde account. **Alleen in de browser en Tauri** (`canShowPurchaseOptions()` in `src/native/purchaseLinks.ts`); op iOS en Android gaat dit scherm terug naar Mijn abonnement.
 
 ## 21. Capaciteit-add-ons
 
@@ -340,7 +344,13 @@ De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **M
 - **In:** add-on-sleutel, of een order-id om te stoppen.
 - **Uit:** een redirect naar Mollie, of een melding dat de add-on gestopt is.
 - **Aanroep nu:** `admin_post_*` + nonce.
-- **Bearer-endpoint:** nee.
+- **Refactor (stap 12):** een extra gebruiker stoppen staat nu in `hw_cancel_capacity_addon_order($user_id, $order_id)` (geeft `true` of `hw_addon_not_found`/`hw_addon_cancel_failed`), de meldingen van het blok in `hw_capacity_addon_notices()`. De handler en `hw_render_capacity_addons()` gebruiken ze; de HTML is byte voor byte gelijk gebleven (Free en Plus met tegoed en een extra gebruiker, met vier meldingen, plus het tegoedblok op het dashboard).
+- **Bearer-endpoint:** **ja** (stap 12), alleen Bearer:
+  - `GET /subscription/addons`: `plan`, `intro`, `available` (false bij Free, met `message` van de website), `products[]` (sleutel, label, `amount_label` met " p/m" bij een extra gebruiker), `credits[]` (label, `text` zoals "7 van 10 resterend - geldig t/m 01-03-2027", vervaldatum), `extra_users[]` (`text` "Actief t/m …", `can_cancel` als de verlenging loopt) en `manage_url` (`mijn-abonnement#extra-capaciteit`).
+  - `POST /subscription/addons/{id}/cancel`: 200 met `message` en de bijgewerkte `addons`; 404 `hw_addon_not_found` (geen extra gebruiker van jou), 502 `hw_addon_cancel_failed` (Mollie). Opnieuw stoppen geeft, net als op de website, weer 200.
+  - **Afwijkend:** de labels van het tegoed zijn Analyses, Opslag en AI-chat (zoals het tegoedblok op het dashboard); het blok op Mijn abonnement zegt "Storage" en "Ai chat" (open vraag 16b). Bijkopen kan niet via de API.
+  - Test: `tests/api-subscription-plans-smoke.php` (vergelijkt met de pagina's, stopt via de API en via de websitefunctie en vergelijkt de bestelling, en controleert dat een fout bij Mollie niets verandert).
+- **In de app:** blok "Extra capaciteit" op `/abonnement`, op alle platforms: het tegoed, de extra gebruikers en "Opzeggen" (met een bevestigingsvraag; de website zegt meteen op). "Extra capaciteit bijkopen" en de producten met prijs alleen in de browser en Tauri, via `/abonnement/pakketten#extra-capaciteit`; "Bijkopen" opent het blok op de website.
 
 ## 22. Facturen
 
@@ -416,7 +426,8 @@ Oorspronkelijk plan:
 - ~~`GET /subscription/cancel-preview`: redenen, einddatum en of opzeggen mogelijk is~~
 - ~~`POST /subscription/cancel`~~
 - ~~`GET /invoices?page=`, `GET /invoices/{id}/pdf`~~
-- Afrekenen en add-ons: afhankelijk van open vraag 2. Bijvoorbeeld `GET /subscription/plans` (alleen lezen) en de checkout via de website in de externe browser.
+- Afrekenen en add-ons: **klaar (stap 12)** volgens het besluit bij open vraag 2. Test: `tests/api-subscription-plans-smoke.php`; schermen: `src/pages/PlansPage.tsx` en het blok Extra capaciteit op `SubscriptionPage.tsx`.
+- ~~`GET /subscription/plans` (alleen lezen)~~, ~~`GET /subscription/addons`~~, ~~`POST /subscription/addons/{id}/cancel`~~; de checkout blijft op de website. Bijvoorbeeld `GET /subscription/plans` (alleen lezen) en de checkout via de website in de externe browser.
 
 ## Voorgestelde bouwvolgorde
 
@@ -432,7 +443,7 @@ Oorspronkelijk plan:
 9. **Bedrijfsprofiel.** Klaar, met de richtlijnen uit `hw_profile_guideline_rows()`. Zie open vraag 13.
 10. **Instellingen** (meldingen, beveiliging, export). Klaar, met de opslaglogica als functies die de website en de API delen, en een "Meer"-menu op de telefoon. Zie open vragen 5 en 14.
 11. **Abonnement: status, betalingen, facturen, opzeggen.** Klaar, met de abonnements-, opzeg- en factuurlogica als functies die de website en de API delen. Zie open vraag 15.
-12. **Afrekenen en add-ons.** Pas na een besluit over open vraag 2.
+12. **Afrekenen en add-ons.** Klaar, volgens het besluit bij open vraag 2: pakketten en add-ons alleen lezen, kopen via de website (alleen vanuit de browser en Tauri), een extra gebruiker stoppen in de app. Zie open vraag 16.
 
 Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` → scherm in de app → commit.
 
@@ -447,6 +458,12 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
 
    **Besluit (21-12-2026):** eerst (a), in stap 4 gebouwd. Daarna een aparte stap 4b met de scanner. Uitgezocht: geen gratis Capacitor-plugin levert een PDF met tekstlaag. De ML Kit-scanner (Android) en VisionKit (iOS) geven beelden of een beeld-PDF; de Capawesome-scanner zegt zelf dat er geen OCR in zit (en is een betaalde Insiders-plugin); de Capgo-scanner geeft alleen afbeeldingen. Alleen de commerciële Docutain-SDK zet herkende tekst in de PDF. Plan voor 4b: scanner + OCR op het toestel (ML Kit Text Recognition / Apple Vision) en in de app een PDF bouwen met de scan en een onzichtbare tekstlaag (pdf-lib). Eerst op een echt toestel testen of de OCR goed genoeg is en of Smalot die tekstlaag leest. Tauri houdt alleen bestand kiezen.
 2. **Afrekenen in de iOS- en Android-app.** Een digitaal abonnement verkopen via Mollie binnen de app kan in strijd zijn met de regels van Apple en Google. Mijn voorstel: de app toont status, verbruik en facturen en laat opzeggen toe, en voor kiezen, upgraden en add-ons opent de app de website in de externe browser. Akkoord, of wil je dit anders?
+
+   **Besluit (22-12-2026):** akkoord, per platform. Bij het uitwerken bleek dat ook een link naar afrekenen op de website in de EER niet zomaar mag: Apple vraagt daarvoor de External Purchase-entitlement, Google het External Offers Program (aanmelding, een waarschuwingsscherm en commissie; de exacte voorwaarden en percentages vóór publicatie nakijken bij Apple en Google). Daarom:
+   - **Browser en Tauri:** pakketten en extra capaciteit met prijzen (`/abonnement/pakketten`), "Wijzigen", "Kies pakket", "Bijkopen" en de knoppen "Bekijk abonnementen" naar de website.
+   - **iOS en Android:** geen prijzen van pakketten of add-ons en geen knoppen of links naar kopen, upgraden of de abonnementenpagina (`canShowPurchaseOptions()` in `src/native/purchaseLinks.ts`, `src/components/UpgradeLink.tsx`). Wel status, verbruik, het eigen bedrag, betalingen, facturen, opzeggen en een extra gebruiker stoppen.
+   - "Abonnement opzeggen" op het scherm Account verwijderen gaat nu naar `/abonnement/opzeggen` in de app in plaats van naar de website.
+   - Meldingen van de server blijven op iOS en Android staan, ook als ze "upgrade" zeggen (open vraag 16d).
 3. **Backoffice/notities** (`[horecawaarheid_notities]`) is alleen voor beheerders (`manage_options`). Ik laat dit buiten de app, tenzij je het wel wilt.
 4. **Liveberekening bij financiële invoer.** Mijn voorstel is `POST /financial/preview` (server rekent, de app debouncet), zodat er geen derde kopie van de formules komt. Het nadeel is dat dit offline niet werkt. Akkoord?
 5. **Sessietime-out (beveiliging).** Die instelling geldt nu voor de websitesessie. Moet die in de app ook de levensduur van de tokens beperken, of tonen we hem in de app alleen als website-instelling?
@@ -497,3 +514,10 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
     - (c) **Mijn abonnement bekijken** maakt gegevens aan: `hw_ensure_user_subscription_history()` maakt zo nodig betaalrecords, facturen en factuurmails aan en kan Mollie aanroepen om de laatste betaling te synchroniseren. `GET /subscription` doet dat dus ook, bij elke keer dat de app het scherm opent. Een GET die schrijft en mails kan sturen, is onverwacht.
     - (d) **"Prijs per maand"** komt uit de pakketconfiguratie (`hw_user_subscription_summary()`), niet uit wat de klant werkelijk betaalt. Met korting of een oude prijs klopt het niet: in de test staat er € 64,95 tegenover een betaling van € 49,00.
     - (e) Na de opzegbevestiging toont de website **"blijft actief tot"** met de datum uit het abonnement (`hw_subscription_cancel_effective_at()`), niet uit de redirect (`hw_subscription_active_until` wordt niet gelezen). Is die datum leeg, dan staat er een lege datum (samen met (a)).
+
+16. **Opvallend bij pakketten en extra capaciteit (stap 12, niet aangepast).** De API geeft dezelfde gegevens als de website. Wil je dat ik hier iets aan doe?
+    - (a) **Extra capaciteit bekijken kan Mollie aanroepen:** `hw_capacity_addon_active_user_orders()` roept `hw_maybe_recover_capacity_addon_recurring()` aan, die voor een extra gebruiker zonder Mollie-abonnement (na 10 minuten) alsnog een abonnement bij Mollie aanmaakt. Dat gebeurt bij Mijn abonnement, het tegoedblok op het dashboard en dus ook bij `GET /subscription/addons`. Zelfde soort punt als open vraag 15c.
+    - (b) Het blok **Extra capaciteit** op Mijn abonnement noemt het tegoed "Analyses", "**Storage**" en "**Ai chat**" (`ucfirst(str_replace('_', ' ', …))`), het tegoedblok op het dashboard "Analyses", "Opslag" en "AI-chat". Ook de tekst verschilt: "7 van 10 resterend" tegenover "7 resterend". De app gebruikt de Nederlandse labels en de langere tekst.
+    - (c) **Een extra gebruiker stoppen** heeft geen rate limit, en een al gestopte kan opnieuw gestopt worden: de website meldt dan weer "opgezegd", of probeert het Mollie-abonnement nog eens te stoppen (dat waarschijnlijk al gestopt is) en meldt dan "kon niet veilig worden opgezegd". De app toont "Opzeggen" alleen als de verlenging nog loopt.
+    - (d) Op **iOS en Android** staan nog meldingen van de server die naar upgraden verwijzen, zonder knop: bijv. "Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren." en de `upgrade_message` bij een exportformaat. Of Apple en Google dat als verwijzing naar kopen buiten de app zien, weet ik niet zeker. Wil je dat de app die teksten daar vervangt door een neutrale melding (bijv. "Dit zit niet in je abonnement")?
+    - (e) De pakketkaarten op de website tonen alleen de **eerste zeven functies**. Bij Pro (19 functies) vallen o.a. Excel- en JSON-export, prioriteit support en bulk-upload weg, terwijl dat juist de verschillen met Plus zijn. De app doet hetzelfde.

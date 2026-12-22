@@ -159,3 +159,59 @@ describe('abonnement-API', () => {
     expect(err.code).toBe('hw_subscription_not_cancellable')
   })
 })
+
+describe('pakketten- en add-on-API', () => {
+  it('GET /subscription/plans; ontbrekende lijsten worden leeg', async () => {
+    const fetchMock = mockFetch()
+    fetchMock.mockResolvedValueOnce(
+      json(200, { current_plan: 'basic', plans: [{ id: 'basic', name: 'Basic', price_label: '€ 49,00 p/m', current: true }], manage_url: 'https://horecawaarheid.nl/abonnementen/' }),
+    )
+
+    const res = await subscriptionApi.plans()
+
+    const call = fetchMock.mock.calls[0]
+    expect(url(call)).toBe(`${BASE}/subscription/plans`)
+    expect(auth(call)).toBe('Bearer hwa_old')
+    expect(res.current_plan).toBe('basic')
+    expect(res.plans[0].features).toEqual([])
+    expect(res.plans[0].limit_labels).toEqual([])
+  })
+
+  it('GET /subscription/addons; bij Free geen producten', async () => {
+    const fetchMock = mockFetch()
+    fetchMock.mockResolvedValueOnce(json(200, { plan: 'free', available: false, message: 'Met Free kun je geen capaciteit bijkopen.' }))
+
+    const res = await subscriptionApi.addons()
+
+    expect(url(fetchMock.mock.calls[0])).toBe(`${BASE}/subscription/addons`)
+    expect(res.available).toBe(false)
+    expect(res.message).toBe('Met Free kun je geen capaciteit bijkopen.')
+    expect(res.products).toEqual([])
+    expect(res.credits).toEqual([])
+    expect(res.extra_users).toEqual([])
+  })
+
+  it('POST /subscription/addons/{id}/cancel geeft de melding en de bijgewerkte add-ons', async () => {
+    const fetchMock = mockFetch()
+    fetchMock.mockResolvedValueOnce(json(200, { status: 'cancelled', message: 'De extra gebruiker is opgezegd.', addons: { available: true, extra_users: [{ id: 4, can_cancel: false }] } }))
+
+    const res = await subscriptionApi.cancelAddon(4)
+
+    const call = fetchMock.mock.calls[0]
+    expect(url(call)).toBe(`${BASE}/subscription/addons/4/cancel`)
+    expect(call[1]?.method).toBe('POST')
+    expect(auth(call)).toBe('Bearer hwa_old')
+    expect(res.message).toBe('De extra gebruiker is opgezegd.')
+    expect(res.addons.extra_users[0].can_cancel).toBe(false)
+    expect(res.addons.products).toEqual([])
+  })
+
+  it('502 als Mollie faalt geeft een ApiError', async () => {
+    mockFetch().mockResolvedValueOnce(json(502, { code: 'hw_addon_cancel_failed', message: 'De extra gebruiker kon niet veilig worden opgezegd.', data: { status: 502 } }))
+
+    const err = (await subscriptionApi.cancelAddon(4).catch((e: unknown) => e)) as ApiError
+
+    expect(err.status).toBe(502)
+    expect(err.code).toBe('hw_addon_cancel_failed')
+  })
+})

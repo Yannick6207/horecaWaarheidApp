@@ -17,6 +17,7 @@ import { ExportPage } from './pages/ExportPage'
 import { FinancialPage } from './pages/FinancialPage'
 import { LoginPage } from './pages/LoginPage'
 import { MorePage } from './pages/MorePage'
+import { PlansPage } from './pages/PlansPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { RegisterPage } from './pages/RegisterPage'
 import { ReportsPage } from './pages/ReportsPage'
@@ -49,6 +50,7 @@ export default function App() {
           <Route path="/instellingen" element={<SettingsPage />} />
           <Route path="/abonnement" element={<SubscriptionPage />} />
           <Route path="/abonnement/opzeggen" element={<CancelSubscriptionPage />} />
+          <Route path="/abonnement/pakketten" element={<PlansPage />} />
           <Route path="/meer" element={<MorePage />} />
           <Route path="/chat" element={<ChatPage />} />
         </Route>
