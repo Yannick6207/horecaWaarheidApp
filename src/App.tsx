@@ -12,6 +12,7 @@ import { ExampleContractPage } from './pages/ExampleContractPage'
 import { ContractsPage } from './pages/ContractsPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { DeleteAccountPage } from './pages/DeleteAccountPage'
+import { ExportPage } from './pages/ExportPage'
 import { FinancialPage } from './pages/FinancialPage'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
@@ -38,6 +39,7 @@ export default function App() {
           <Route path="/contracten/:id/document" element={<ContractDocumentPage />} />
           <Route path="/adviezen" element={<AdvicePage />} />
           <Route path="/rapporten" element={<ReportsPage />} />
+          <Route path="/rapporten/export" element={<ExportPage />} />
           <Route path="/chat" element={<ChatPage />} />
         </Route>
         <Route path="/account-verwijderen" element={<DeleteAccountPage />} />

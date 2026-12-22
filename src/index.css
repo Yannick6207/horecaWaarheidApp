@@ -1277,6 +1277,23 @@ a.button {
   font-weight: 600;
 }
 
+/* ---------- Exporteren ---------- */
+
+.export-parts {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.export-parts legend {
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-bottom: 0.5rem;
+  padding: 0;
+}
+
 /* Rapporten staan op de telefoon niet in de onderbalk (te smal); wel in de zijbalk en via het dashboard. */
 @media (max-width: 899px) {
   .nav-item-wide {

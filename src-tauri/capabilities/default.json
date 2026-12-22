@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Minimaal: de drie keychain-commands en links openen naar horecawaarheid.nl. Geen shell, geen bestandssysteem.",
+  "description": "Minimaal: de drie keychain-commands, save_export (opslaan-venster voor een export) en links openen naar horecawaarheid.nl. Geen shell, geen bestandssysteem.",
   "windows": [
     "main"
   ],
@@ -9,6 +9,7 @@
     "allow-refresh-token-get",
     "allow-refresh-token-set",
     "allow-refresh-token-clear",
+    "allow-save-export",
     {
       "identifier": "opener:allow-open-url",
       "allow": [

@@ -69,6 +69,9 @@ export function ReportsPage() {
     <main className="content">
       <div className="page-header">
         <h1>Rapporten</h1>
+        <Link className="button button-secondary" to="/rapporten/export">
+          Exporteren
+        </Link>
       </div>
 
       <div className="segmented" role="radiogroup" aria-label="Periode">

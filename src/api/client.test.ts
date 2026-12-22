@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearAccessToken, getAccessToken, setAccessToken } from '../auth/accessToken'
 import { onSessionEnded } from '../auth/session'
 import { BASE, auth, callsTo, expired, fakeStorage, json, me, mockFetch, reused, tokenPair, url } from '../test/helpers'
-import { api } from './client'
+import { api, parseContentDispositionFilename } from './client'
 
 vi.mock('../auth/secureStorage', async () => {
   const { fakeStorage } = await import('../test/helpers')
@@ -155,5 +155,24 @@ describe('API-client', () => {
     const error = (await api.me().catch((e: unknown) => e)) as Error
     expect(error.message).not.toMatch(/hwa_secret|hwr_secret/)
     expect(error.message).toContain('hwa_***')
+  })
+})
+
+describe('parseContentDispositionFilename', () => {
+  it('leest filename, ook zonder aanhalingstekens', () => {
+    expect(parseContentDispositionFilename('attachment; filename="rapport-2026-12.pdf"')).toBe('rapport-2026-12.pdf')
+    expect(parseContentDispositionFilename('attachment; filename=export.csv')).toBe('export.csv')
+  })
+
+  it('filename* (UTF-8) gaat voor filename', () => {
+    expect(parseContentDispositionFilename("attachment; filename=\"x.pdf\"; filename*=UTF-8''maand%20%E2%80%93%20rapport.pdf")).toBe('maand – rapport.pdf')
+  })
+
+  it('geen mappen of stuurtekens; zonder naam null', () => {
+    expect(parseContentDispositionFilename('attachment; filename="../../etc/passwd"')).toBe('passwd')
+    expect(parseContentDispositionFilename('attachment; filename="C:\\\\temp\\\\a.xls"')).toBe('a.xls')
+    expect(parseContentDispositionFilename('attachment; filename=".."')).toBeNull()
+    expect(parseContentDispositionFilename('attachment')).toBeNull()
+    expect(parseContentDispositionFilename(null)).toBeNull()
   })
 })
