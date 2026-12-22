@@ -197,7 +197,7 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
   - **Afwijkend:** zonder invoer geeft de API geen voorbeeldkaarten (de website toont er dan drie, waaronder een energiecontract) en vult de prioriteiten niet aan tot drie. Elke kaart staat één keer in de prioriteiten; de website kan een kaart twee keer tonen als er minder dan drie kaarten zijn. Een ongeldige periode geeft 400 `rest_invalid_param`; de website valt dan terug op `latest`.
   - Geen feature-check: elke ingelogde gebruiker ziet adviezen, net als op de website.
 - **In de app:** `src/api/advice.ts` en `src/pages/AdvicePage.tsx` (`/adviezen`, in de navigatie): periodekeuze, samenvatting met score, kaarten met "Waarom krijg ik dit advies?", prioriteiten en cijfers. Zonder invoer een link naar `/invoer`. Het adviesblok op het dashboard linkt naar dit scherm. Test: `tests/api-advice-smoke.php`.
-- **Let op (niet aangepast):** het week- en maandlabel komt uit de postdatum van de nieuwste invoer (het moment van invoeren), niet uit de invoerdatum. Wie op maandag de omzet van vorige week invoert, ziet het nummer van de huidige week. De gekozen invoer zelf klopt wel, want die volgt de week van de invoerdatum. Zie open vraag 10.
+- **Label van de periode:** het week- en maandlabel komt uit de invoerdatum, net als de selectie van de invoer (sinds de fix na stap 6, zie open vraag 10). Voorheen kwam het uit de postdatum, het moment van invoeren. Het label voor "nieuwste invoer" noemt nog steeds de datum van invoeren ("ingevoerd op …"), want dat staat er ook letterlijk.
 
 ## 11. Rapporten
 
@@ -411,3 +411,5 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
 8. **Niet-gecommitte wijzigingen in de plugin.** Er staan wijzigingen klaar in `api-auth.php`, `helpers.php`, `shortcodes-account.php` en `profile-account.css`. Wil je die eerst zelf committen voordat ik in fase 2 in dezelfde bestanden ga werken?
 9. **Naamgeving.** Je noemde `api-routes-contracts.php` als voorbeeld, maar dat bestand bestaat nog niet. Ik ga ervan uit dat je bedoelt: nieuwe bestanden per domein in dezelfde stijl als `api-routes-account.php` en `api-routes-dashboard.php` (dus `api-routes-financial.php`, `api-routes-contracts.php`, enz.), geladen in `horecawaarheid-plugin.php`. Klopt dat?
 10. **Label van de adviesperiode.** `hw_advice_period_label()` haalt het week- en maandlabel uit de postdatum van de nieuwste invoer, niet uit de invoerdatum. Na het invoeren van vorige week staat er dus het nummer van deze week, terwijl de cijfers wel bij vorige week horen. Wil je dat ik het label uit de invoerdatum haal (op de website en in de app)?
+
+    **Besluit (22-12-2026):** ja. `hw_advice_period_label()` gebruikt nu `hw_advice_post_week_key()` en `hw_advice_post_month_key()`, dezelfde sleutels als de selectie; de postdatum alleen nog als terugval voor oude invoer zonder datum. Geldt voor de website en de app.
