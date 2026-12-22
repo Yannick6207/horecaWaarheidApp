@@ -80,6 +80,18 @@ const NAV_ITEMS: NavItem[] = [
     ),
   },
   {
+    to: '/profiel',
+    label: 'Bedrijfsprofiel',
+    wideOnly: true,
+    icon: (
+      <svg {...iconProps}>
+        <path d="M3 21h18" />
+        <path d="M5 21V8l7-5 7 5v13" />
+        <path d="M9 21v-6h6v6" />
+      </svg>
+    ),
+  },
+  {
     to: '/chat',
     label: 'Assistent',
     icon: (

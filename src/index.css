@@ -1294,6 +1294,61 @@ a.button {
   padding: 0;
 }
 
+/* ---------- Bedrijfsprofiel ---------- */
+
+.guideline-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+}
+
+.guideline-legend li {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+}
+
+.guideline-values {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.guideline-values span {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.guideline-values b {
+  font-size: 1.1rem;
+}
+
+/* Meter met de kleurbanden en de markering van de website (CSS-variabelen uit de API). */
+.guideline-scale {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background:
+    linear-gradient(to right, transparent var(--green-start), var(--green, #16a34a) var(--green-start), var(--green, #16a34a) var(--green-end), transparent var(--green-end)),
+    linear-gradient(to right, transparent var(--orange-start), var(--orange, #ea8a0c) var(--orange-start), var(--orange, #ea8a0c) var(--orange-end), transparent var(--orange-end)),
+    linear-gradient(to right, transparent var(--red-start), var(--red, #dc2626) var(--red-start), var(--red, #dc2626) var(--red-end), transparent var(--red-end));
+}
+
+.guideline-scale span {
+  position: absolute;
+  top: -4px;
+  left: var(--marker);
+  width: 4px;
+  height: 16px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--text-strong);
+}
+
 /* Rapporten staan op de telefoon niet in de onderbalk (te smal); wel in de zijbalk en via het dashboard. */
 @media (max-width: 899px) {
   .nav-item-wide {

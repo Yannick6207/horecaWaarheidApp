@@ -263,6 +263,11 @@ function Dashboard({
             <dd>{data.contract_count}</dd>
           </div>
         </dl>
+        <div className="button-row">
+          <Link className="button button-secondary" to="/profiel">
+            Bedrijfsprofiel
+          </Link>
+        </div>
       </section>
 
       {(me.subscription ?? data.subscription) && <SubscriptionCard subscription={(me.subscription ?? data.subscription)!} />}

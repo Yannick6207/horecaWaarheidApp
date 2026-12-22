@@ -51,7 +51,7 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 | 11 | Rapporten | shortcode (GET) | **Ja** (stap 7): `GET /reports?period=week\|month\|quarter\|year&anchor=` |
 | 12 | Export (PDF/KPI-PDF/XLS/CSV/JSON, mailen) | `init`-hook op `?hw_export=1` + nonce | **Ja** (stap 8): `GET /exports/options`, `GET /exports`, `POST /exports/mail` |
 | 13 | AI-chat | REST | **Ja** (sinds stap 1 van fase 2): alle klantroutes |
-| 14 | Bedrijfsprofiel (bekijken, bewerken, richtlijnen) | formulier-post + nonce | Nee |
+| 14 | Bedrijfsprofiel (bekijken, bewerken, richtlijnen) | formulier-post + nonce | **Ja** (stap 9): `GET /profile`, `POST /profile` |
 | 15 | Meldingen-instellingen | formulier-post + nonce | Nee |
 | 16 | Beveiligingsinstellingen | formulier-post + nonce | Nee |
 | 17 | Export-instellingen | formulier-post + nonce | Nee |
@@ -266,7 +266,12 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Uit:** de opgeslagen waarden (als user meta `hw_*`), veldfouten en richtlijnrijen (KPI, grens, huidige waarde, status).
 - **Validatie:** geen cijfers in tekstvelden, KVK van 8 cijfers, bedrag ≥ 0, percentage tussen 0 en 100.
 - **Aanroep nu:** formulier-post, nonce `hw_save_profile`.
-- **Bearer-endpoint:** nee. `/me` geeft alleen basisgegevens van de gebruiker.
+- **Bearer-endpoint:** **ja** (stap 9), alleen Bearer (`includes/api/api-routes-profile.php`):
+  - `GET /profile`: `fields` in de volgorde van de website (key, label, kind, `value`, `edit_value` via `hw_profile_edit_value()`, `display_value`, `options` bij het horecatype, `maxlength`) en `guidelines` uit `hw_profile_guideline_rows()` (type, type_label, `has_latest_entry`, per KPI de richtlijn, huidige waarde, verschil, status, tone, uitleg en de schaal van de meter, zodat de app niets herberekent)
+  - `POST /profile`: opslaan via `hw_save_profile_values()`; 200 met het bijgewerkte profiel en `message`, 400 `hw_profile_invalid` met een melding per veld in `data.fields`
+  - **Afwijkend:** POST in plaats van PUT vanwege de CORS-regels. Een ontbrekend veld telt als leeg, net als in het websiteformulier (de app stuurt altijd alle velden).
+  - Test: `tests/api-profile-smoke.php` (vergelijkt de opgeslagen meta en de richtlijnen met de websitefuncties).
+- **In de app:** `src/api/profile.ts` en `src/pages/ProfilePage.tsx` (`/profiel`): de gegevens, "Bedrijfsprofiel bewerken" met dezelfde velden (numeriek toetsenbord bij KVK, medewerkers, omzet en percentage; keuzelijst voor het horecatype), veldfouten van de server onder het veld, en de KPI-richtlijnen met meter, status en uitleg. In de zijbalk (vanaf 900px) en via de knop "Bedrijfsprofiel" op de accountkaart van het dashboard. De app filtert tijdens het typen geen tekens weg zoals de website; de server valideert.
 
 ## 15. Meldingen-instellingen
 
@@ -379,8 +384,10 @@ Oorspronkelijk plan:
 - ~~`GET /exports?format=pdf|xls|csv|json&template=&period=&include_financials=&include_contracts=`: binair antwoord met `Content-Disposition`~~
 - ~~`POST /exports/mail`: PDF naar het eigen e-mailadres~~
 
-**Profiel en instellingen:**
-- `GET /profile`, `PUT /profile`: via `hw_get_profile_values`/`hw_save_profile_values`, plus de richtlijnrijen en horecatype-opties
+**Profiel: klaar (stap 9).** Test: `tests/api-profile-smoke.php`; scherm: `src/pages/ProfilePage.tsx`. `POST /profile` in plaats van `PUT`.
+- ~~`GET /profile`, `PUT /profile`: via `hw_get_profile_values`/`hw_save_profile_values`, plus de richtlijnrijen en horecatype-opties~~
+
+**Instellingen:**
 - `GET /settings`, `PUT /settings/notifications`, `PUT /settings/security`, `PUT /settings/export`
 
 **Abonnement en facturen:**
@@ -402,7 +409,7 @@ Oorspronkelijk plan:
 6. **Adviezen.** Kleine refactor (periode als argument in plaats van `$_GET`). Klaar, met het view model van de adviespagina gedeeld met de API.
 7. **Rapporten.** Refactor van het view model (data los van SVG). Klaar, met `hw_build_report_data()` gedeeld door de rapportpagina en de API.
 8. **Export en mail.** Klaar: CSV, XLS en JSON geven de inhoud terug zoals de PDF-functies; opslaan/delen per platform (deelmenu op de telefoon, opslaan-venster in Tauri). Zie open vraag 12.
-9. **Bedrijfsprofiel.**
+9. **Bedrijfsprofiel.** Klaar, met de richtlijnen uit `hw_profile_guideline_rows()`. Zie open vraag 13.
 10. **Instellingen** (meldingen, beveiliging, export).
 11. **Abonnement: status, betalingen, facturen, opzeggen.**
 12. **Afrekenen en add-ons.** Pas na een besluit over open vraag 2.
@@ -446,3 +453,9 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
     - (c) Titels in **CSV/Excel** bevatten HTML-entiteiten (bijv. `&#8211;` in plaats van –).
     - (d) Een titel die met `=`, `+`, `-` of `@` begint, kan in Excel als **formule** worden uitgevoerd (CSV-injectie).
     - (e) De pagina **Export-instellingen** kent 5 periodes, de export accepteert er 7 (ook `current_quarter` en `current_year`, met dezelfde grenzen als `quarter` en `year`). De app toont de 5 en zet een opgeslagen `current_quarter`/`current_year` om naar `quarter`/`year`.
+
+13. **Opvallend in de bestaande profiellogica (stap 9, niet aangepast).** De API geeft en bewaart hetzelfde als de website. Wil je dat ik hier iets aan doe?
+    - (a) Een leeg veld toont een **standaardwaarde** alsof het de eigen gegevens zijn: "Horecawaarheid Demo", Restaurant / horeca, Arnhem, 12 medewerkers, € 18.000 maandomzet en 30% doel. Wie zonder te kijken op opslaan drukt, bewaart die waarden ook.
+    - (b) De **KPI-richtlijnen** gaan over de week van de laatst *aangemaakte* invoer (`hw_get_latest_post_for_user()` sorteert op postdatum; `hw_calculate_financials()` telt daarna de dagomzet en weekkosten van die week op). Voer je achteraf een oudere week in, dan tonen de richtlijnen die oudere week in plaats van de nieuwste. Hetzelfde soort verschil als bij open vraag 10.
+    - (c) Een **backslash** in een tekstveld verdwijnt bij opslaan: `hw_save_profile_values()` doet `wp_unslash()` en `update_user_meta()` doet dat nog een keer. Op de website en in de app.
+    - (d) De bedragen worden opgeslagen als tekst met een **harde spatie** na het euroteken ("€ 25.000"); de API geeft die zo door in `value` en `display_value`.
