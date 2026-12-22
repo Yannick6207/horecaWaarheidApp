@@ -320,6 +320,7 @@ describe('SubscriptionPage', () => {
     expect(text()).not.toContain('Extra capaciteit kopen')
     expect(text()).not.toContain('Upgrade abonnement')
     expect(text()).not.toContain('bijkopen')
+    expect(text()).not.toMatch(/bijkopen|upgrade|kies basic/i)
     expect(container.querySelector('a[href^="/abonnement/pakketten"]')).toBeNull()
     expect(container.querySelector('a[href="/abonnement/opzeggen"]')?.textContent).toBe('Opzeggen')
     expect(card('extra-capaciteit').textContent).toContain('7 van 10 resterend - geldig t/m 01-03-2027')

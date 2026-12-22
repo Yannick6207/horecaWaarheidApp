@@ -203,6 +203,18 @@ describe('ExportPage', () => {
     expect(open).toHaveBeenCalledWith(upgradeUrl)
   })
 
+  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: een vergrendeld formaat toont een neutrale melding zonder knop (open vraag 16d)', async (p) => {
+    platform.mockReturnValue(p)
+    api.options.mockResolvedValueOnce(options)
+    await mount()
+
+    await click(radio('Formaat', 'Excel'))
+    const alert = container.querySelector('.alert-warning')!
+    expect(alert.textContent).toBe('Dit formaat zit niet in je abonnement.')
+    expect(alert.querySelector('button')).toBeNull()
+    expect(text()).toContain('(niet in je abonnement)')
+  })
+
   it('zonder beschikbaar standaardformaat wordt het eerste beschikbare gekozen; current_quarter wordt quarter', async () => {
     api.options.mockResolvedValueOnce({ ...options, defaults: { ...options.defaults, format: 'xls', period: 'current_quarter' } })
     await mount()
@@ -224,6 +236,20 @@ describe('ExportPage', () => {
     await click(button('Bekijk abonnementen'))
     expect(open).toHaveBeenCalledWith(upgradeUrl)
     expect(button('Downloaden').disabled).toBe(false)
+  })
+
+  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: 403 bij delen geeft een neutrale melding zonder knop', async (p) => {
+    platform.mockReturnValue(p)
+    api.options.mockResolvedValueOnce(options)
+    api.download.mockRejectedValueOnce(
+      new ApiError(403, 'hw_export_feature_required', 'PDF-export is beschikbaar vanaf Basis.', { details: { feature: 'export_pdf', upgrade_url: upgradeUrl } }),
+    )
+    await mount()
+
+    await click(button('Delen'))
+    const alert = container.querySelector('[role="alert"]')!
+    expect(alert.textContent).toBe('Dit formaat zit niet in je abonnement.')
+    expect(alert.querySelector('button')).toBeNull()
   })
 
   it('429: zo opnieuw proberen', async () => {

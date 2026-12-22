@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { contractsApi, type ContractAnalysis, type ContractDetail } from '../api/contracts'
 import { ApiError } from '../api/http'
 import { openExternal } from '../native/openExternal'
+import { getPlatform } from '../platform'
 import { ContractDetailPage, STATUS_POLL_MS } from './ContractDetailPage'
 
 vi.mock('../api/contracts', async (importOriginal) => ({
@@ -14,6 +15,10 @@ vi.mock('../api/contracts', async (importOriginal) => ({
 vi.mock('../native/openExternal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../native/openExternal')>()),
   openExternal: vi.fn(),
+}))
+vi.mock('../platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../platform')>()),
+  getPlatform: vi.fn(() => 'web'),
 }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -137,6 +142,7 @@ beforeEach(() => {
   api.reanalyse.mockReset()
   api.remove.mockReset()
   vi.mocked(openExternal).mockReset().mockResolvedValue(undefined)
+  vi.mocked(getPlatform).mockReturnValue('web')
 })
 
 afterEach(() => {
@@ -247,12 +253,49 @@ describe('ContractDetailPage', () => {
     container.remove()
 
     api.detail.mockResolvedValueOnce(detail(analyzed))
-    api.reanalyse.mockRejectedValueOnce(new ApiError(403, 'hw_contract_analysis_limit', 'Je analyselimiet voor deze maand is bereikt.'))
+    api.reanalyse.mockRejectedValueOnce(new ApiError(403, 'hw_contract_analysis_limit', 'Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren.'))
     await mount()
     await click(button('Opnieuw analyseren'))
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('analyselimiet')
+    expect(container.querySelector('.alert-error')?.textContent).toContain('Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren.')
     await click(button('Bekijk abonnementen op de website'))
     expect(openExternal).toHaveBeenCalledWith('https://horecawaarheid.nl/abonnementen/')
+  })
+
+  it('een analyse die op de limiet stuitte: de melding van de server', async () => {
+    api.detail.mockResolvedValueOnce(detail({ ...analyzed, status: 'failed', error: 'Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren.' }))
+    await mount()
+    expect(text()).toContain('Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren.')
+  })
+
+  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: limietmeldingen neutraal en zonder knop (open vraag 16d)', async (platform) => {
+    vi.mocked(getPlatform).mockReturnValue(platform)
+    api.detail.mockResolvedValueOnce(detail({ ...analyzed, status: 'failed', error: 'Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren.' }, { can_reanalyse: false }))
+    await mount()
+    expect(text()).toContain('Je analyselimiet voor deze maand is bereikt.')
+    expect(text()).not.toContain('Upgrade')
+    expect(text()).not.toContain('Bekijk abonnementen')
+    act(() => root.unmount())
+    container.remove()
+
+    api.detail.mockResolvedValueOnce(detail(analyzed))
+    api.reanalyse.mockRejectedValueOnce(new ApiError(403, 'hw_contract_analysis_limit', 'Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren.'))
+    await mount()
+    await click(button('Opnieuw analyseren'))
+    const notice = container.querySelector('.alert-error')!
+    expect(notice.textContent).toBe('Je analyselimiet voor deze maand is bereikt.')
+    expect(notice.querySelector('button')).toBeNull()
+  })
+
+  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: limiet bereikt tijdens het volgen geeft de neutrale melding', async (platform) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.mocked(getPlatform).mockReturnValue(platform)
+    api.detail.mockResolvedValueOnce(detail({ status: 'processing' })).mockResolvedValueOnce(detail({ status: 'failed', error: 'Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren.' }))
+    api.status.mockResolvedValueOnce({ contract_id: 12, status: 'failed', error: 'Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren.', analyzed_at: null })
+    await mount()
+
+    await advance(STATUS_POLL_MS)
+    expect(text()).toContain('Je analyselimiet voor deze maand is bereikt.')
+    expect(text()).not.toContain('Upgrade')
   })
 
   it('429 bij opnieuw analyseren toont de melding', async () => {

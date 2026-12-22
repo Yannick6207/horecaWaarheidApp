@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { contractsApi, type ContractUploadResult } from '../api/contracts'
 import { ApiError } from '../api/http'
 import { openExternal } from '../native/openExternal'
+import { getPlatform } from '../platform'
 import { ContractUploadPage } from './ContractUploadPage'
 
 vi.mock('../api/contracts', async (importOriginal) => ({
@@ -14,6 +15,10 @@ vi.mock('../api/contracts', async (importOriginal) => ({
 vi.mock('../native/openExternal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../native/openExternal')>()),
   openExternal: vi.fn(),
+}))
+vi.mock('../platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../platform')>()),
+  getPlatform: vi.fn(() => 'web'),
 }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -108,6 +113,7 @@ const result: ContractUploadResult = {
 beforeEach(() => {
   api.uploadWithRecovery.mockReset()
   vi.mocked(openExternal).mockReset().mockResolvedValue(undefined)
+  vi.mocked(getPlatform).mockReturnValue('web')
 })
 
 afterEach(() => {
@@ -177,7 +183,7 @@ describe('ContractUploadPage', () => {
   })
 
   it.each([
-    ['hw_contract_analysis_limit', 'Je analyselimiet voor deze maand is bereikt.'],
+    ['hw_contract_analysis_limit', 'Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren.'],
     ['hw_contract_storage_limit', 'Je opslaglimiet voor contractanalyses is bereikt.'],
   ])('limiet %s: melding met een link naar de abonnementen', async (code, message) => {
     api.uploadWithRecovery.mockRejectedValueOnce(new ApiError(403, code, message))
@@ -188,6 +194,21 @@ describe('ContractUploadPage', () => {
     const upgrade = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Bekijk abonnementen'))!
     await act(async () => upgrade.click())
     expect(openExternal).toHaveBeenCalledWith('https://horecawaarheid.nl/abonnementen/')
+  })
+
+  it.each([
+    ['capacitor-ios', 'hw_contract_analysis_limit', 'Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren.', 'Je analyselimiet voor deze maand is bereikt.'],
+    ['capacitor-android', 'hw_contract_analysis_limit', 'Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren.', 'Je analyselimiet voor deze maand is bereikt.'],
+    ['capacitor-ios', 'hw_contract_storage_limit', 'Je opslaglimiet voor contractanalyses is bereikt.', 'Je opslaglimiet voor contractanalyses is bereikt.'],
+  ] as const)('%s, %s: neutrale melding zonder knop (open vraag 16d)', async (platform, code, message, neutral) => {
+    vi.mocked(getPlatform).mockReturnValue(platform)
+    api.uploadWithRecovery.mockRejectedValueOnce(new ApiError(403, code, message))
+    await mount()
+    await choose(pdf())
+    await submit()
+    const alert = container.querySelector('[role="alert"]')!
+    expect(alert.textContent).toBe(neutral)
+    expect(alert.querySelector('button')).toBeNull()
   })
 
   it('te veel uploads (429): melding zonder upgrade-link', async () => {

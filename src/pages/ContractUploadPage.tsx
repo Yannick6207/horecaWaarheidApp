@@ -4,6 +4,7 @@ import { CONTRACT_ACCEPT, CONTRACT_TYPES, contractFileError, contractsApi } from
 import { isApiError } from '../api/http'
 import { FieldError } from '../components/FieldError'
 import { UpgradeLink } from '../components/UpgradeLink'
+import { purchaseErrorText } from '../native/purchaseLinks'
 
 /** Bij deze fouten helpt een groter abonnement. */
 const LIMIT_CODES = ['hw_contract_storage_limit', 'hw_contract_analysis_limit']
@@ -53,7 +54,7 @@ export function ContractUploadPage() {
         return
       }
       setNotice({
-        text: isApiError(err) ? err.message : 'Uploaden is mislukt. Probeer het opnieuw.',
+        text: isApiError(err) ? purchaseErrorText(err.code, err.message) : 'Uploaden is mislukt. Probeer het opnieuw.',
         upgrade: isApiError(err) && LIMIT_CODES.includes(err.code),
       })
     }
