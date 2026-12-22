@@ -161,6 +161,7 @@ describe('ContractDetailPage', () => {
     expect(text()).toContain('Sterke punten')
     expect(text()).toContain('ChecklistcontroleOpzegtermijnOnduidelijk')
     expect(text()).not.toContain('Verborgen risico')
+    expect(container.querySelector('a[href="/contracten/12/document"]')?.textContent).toContain('Document bekijken')
   })
 
   it('niet geanalyseerd, mislukt en een onbekende datum', async () => {

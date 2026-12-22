@@ -83,6 +83,7 @@ export function isSessionRejected(error: unknown): boolean {
 
 export interface RequestOptions {
   method?: 'GET' | 'POST'
+  /** JSON-waarde, of FormData voor een multipart-upload. */
   body?: unknown
   query?: Record<string, string | number | undefined>
   signal?: AbortSignal
@@ -100,14 +101,16 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
 /** Eén request. Tokens gaan alleen in de Authorization-header of de JSON-body, nooit in de URL. */
 export async function send(path: string, opts: RequestOptions, accessToken: string | null): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
+  // FormData: geen Content-Type, dan zet fetch zelf multipart/form-data met de boundary.
+  const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData
+  if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`
 
   try {
     return await fetch(buildUrl(path, opts.query), {
       method: opts.method ?? 'GET',
       headers,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      body: isForm ? (opts.body as FormData) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       signal: opts.signal,
       credentials: 'omit', // geen cookies: de API werkt alleen met Bearer-tokens
     })

@@ -3,8 +3,12 @@ import { AppLayout } from './components/AppLayout'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { PublicOnlyRoute } from './components/PublicOnlyRoute'
 import { AccountDeletedPage } from './pages/AccountDeletedPage'
+import { AdvicePage } from './pages/AdvicePage'
 import { ChatPage } from './pages/ChatPage'
 import { ContractDetailPage } from './pages/ContractDetailPage'
+import { ContractUploadPage } from './pages/ContractUploadPage'
+import { ContractDocumentPage } from './pages/ContractDocumentPage'
+import { ExampleContractPage } from './pages/ExampleContractPage'
 import { ContractsPage } from './pages/ContractsPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { DeleteAccountPage } from './pages/DeleteAccountPage'
@@ -26,7 +30,12 @@ export default function App() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/invoer" element={<FinancialPage />} />
           <Route path="/contracten" element={<ContractsPage />} />
+          <Route path="/contracten/nieuw" element={<ContractUploadPage />} />
+          <Route path="/contracten/voorbeelden/:key" element={<ExampleContractPage />} />
+          <Route path="/contracten/voorbeelden/:key/document" element={<ContractDocumentPage />} />
           <Route path="/contracten/:id" element={<ContractDetailPage />} />
+          <Route path="/contracten/:id/document" element={<ContractDocumentPage />} />
+          <Route path="/adviezen" element={<AdvicePage />} />
           <Route path="/chat" element={<ChatPage />} />
         </Route>
         <Route path="/account-verwijderen" element={<DeleteAccountPage />} />
