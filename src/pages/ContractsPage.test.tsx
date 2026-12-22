@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { contractsApi, type ContractSummary, type ContractsList } from '../api/contracts'
 import { ApiError } from '../api/http'
 import { openExternal } from '../native/openExternal'
+import { getPlatform } from '../platform'
 import { ContractsPage } from './ContractsPage'
 
 vi.mock('../api/contracts', async (importOriginal) => ({
@@ -14,6 +15,10 @@ vi.mock('../api/contracts', async (importOriginal) => ({
 vi.mock('../native/openExternal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../native/openExternal')>()),
   openExternal: vi.fn(),
+}))
+vi.mock('../platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../platform')>()),
+  getPlatform: vi.fn(() => 'web'),
 }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -89,6 +94,7 @@ beforeEach(() => {
   api.list.mockReset()
   api.examples.mockReset().mockResolvedValue([])
   vi.mocked(openExternal).mockReset().mockResolvedValue(undefined)
+  vi.mocked(getPlatform).mockReturnValue('web')
 })
 
 afterEach(() => {
@@ -162,6 +168,14 @@ describe('ContractsPage', () => {
     expect(container.querySelector('a[href="/contracten/nieuw"]')).toBeNull()
     await click(button('Bekijk abonnementen op de website'))
     expect(openExternal).toHaveBeenCalledWith('https://horecawaarheid.nl/abonnementen/')
+  })
+
+  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: limietmelding met de zin over een groter abonnement, zonder knop', async (platform) => {
+    vi.mocked(getPlatform).mockReturnValue(platform)
+    api.list.mockResolvedValueOnce(list({ contracts: [contract(1)], limit_notice: 'Je hebt je analyselimiet voor deze maand al bereikt.' }))
+    await mount()
+    expect(text()).toContain('Je hebt je analyselimiet voor deze maand al bereikt. Met een groter abonnement kun je meer contracten analyseren.')
+    expect(text()).not.toContain('Bekijk abonnementen')
   })
 
   it('melding na verwijderen (via de navigatiestate)', async () => {

@@ -379,9 +379,9 @@ function BlockedNotice({ block }: { block: DeleteBlock }) {
               Je kunt je abonnement wel nu al opzeggen. Het stopt dan aan het einde van de minimumtermijn, en daarna kun je je
               account hier verwijderen.
             </p>
-            <button className="button button-primary" type="button" onClick={() => void openExternal(sitePage('mijn-abonnement'))}>
-              Abonnement opzeggen op de website
-            </button>
+            <Link className="button button-primary" to="/abonnement/opzeggen">
+              Abonnement opzeggen
+            </Link>
           </>
         )}
       </>

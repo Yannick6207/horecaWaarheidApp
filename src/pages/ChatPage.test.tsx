@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chatApi, type ChatHistoryItem, type ChatMessage } from '../api/chat'
 import { ApiError } from '../api/http'
 import { openExternal } from '../native/openExternal'
+import { getPlatform } from '../platform'
 import { ChatPage, POLL_INTERVAL_MS, WELCOME_MESSAGE } from './ChatPage'
 
 vi.mock('../api/chat', async (importOriginal) => {
@@ -18,6 +19,10 @@ vi.mock('../api/chat', async (importOriginal) => {
 vi.mock('../native/openExternal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../native/openExternal')>()),
   openExternal: vi.fn(),
+}))
+vi.mock('../platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../platform')>()),
+  getPlatform: vi.fn(() => 'web'),
 }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -99,6 +104,7 @@ beforeEach(() => {
   api.history.mockReset()
   api.historySession.mockReset()
   vi.mocked(openExternal).mockReset().mockResolvedValue(undefined)
+  vi.mocked(getPlatform).mockReturnValue('web')
 })
 
 afterEach(() => {
@@ -189,10 +195,37 @@ describe('ChatPage', () => {
     api.history.mockResolvedValueOnce([])
     await mount()
 
-    api.send.mockRejectedValueOnce(new ApiError(403, 'hw_chat_subscription_required', 'Upgrade je abonnement.'))
+    api.send.mockRejectedValueOnce(new ApiError(403, 'hw_chat_subscription_required', 'Beschikbaar vanaf Basic'))
     await sendText('Hallo')
+    expect(container.querySelector('.chat-notice')?.textContent).toContain('Beschikbaar vanaf Basic')
     await click(button('Bekijk abonnementen op de website'))
     expect(openExternal).toHaveBeenCalledWith('https://horecawaarheid.nl/abonnementen/')
+  })
+
+  it('chatlimiet: de melding van de server', async () => {
+    api.history.mockResolvedValueOnce([])
+    await mount()
+
+    api.send.mockRejectedValueOnce(new ApiError(403, 'hw_chat_monthly_limit_reached', 'Je AI-chatlimiet voor deze maand is bereikt. Upgrade je abonnement voor meer berichten.'))
+    await sendText('Hallo')
+    expect(container.querySelector('.chat-notice')?.textContent).toBe('Je AI-chatlimiet voor deze maand is bereikt. Upgrade je abonnement voor meer berichten.')
+  })
+
+  it.each([
+    ['capacitor-ios', 'hw_chat_subscription_required', 'Beschikbaar vanaf Basic', 'Dit zit niet in je huidige abonnement, wel in een groter abonnement.'],
+    ['capacitor-android', 'hw_chat_support_subscription_required', 'Beschikbaar vanaf Basic', 'Dit zit niet in je huidige abonnement, wel in een groter abonnement.'],
+    ['capacitor-ios', 'hw_chat_monthly_limit_reached', 'Je AI-chatlimiet voor deze maand is bereikt. Upgrade je abonnement voor meer berichten.', 'Je AI-chatlimiet voor deze maand is bereikt. Met een groter abonnement kun je meer berichten sturen.'],
+    ['capacitor-android', 'hw_chat_monthly_limit_reached', 'Je AI-chatlimiet voor deze maand is bereikt. Upgrade je abonnement voor meer berichten.', 'Je AI-chatlimiet voor deze maand is bereikt. Met een groter abonnement kun je meer berichten sturen.'],
+  ] as const)('%s, %s: melding over een groter abonnement, zonder knop (open vraag 16d)', async (platform, code, message, neutral) => {
+    vi.mocked(getPlatform).mockReturnValue(platform)
+    api.history.mockResolvedValueOnce([])
+    await mount()
+
+    api.send.mockRejectedValueOnce(new ApiError(403, code, message))
+    await sendText('Hallo')
+    const notice = container.querySelector('.chat-notice')!
+    expect(notice.textContent).toBe(neutral)
+    expect(notice.querySelector('button')).toBeNull()
   })
 
   it('na escalatie: banner, ticket_id bij het volgende bericht en nieuwe antwoorden via polling', async () => {

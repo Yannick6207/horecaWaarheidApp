@@ -17,9 +17,9 @@ import {
 import { isApiError } from '../api/http'
 import { FieldError } from '../components/FieldError'
 import { FullPageSpinner } from '../components/FullPageSpinner'
-import { sitePage } from '../config'
 import { formatDay, formatEuro, formatPercent } from '../lib/format'
-import { openExternal } from '../native/openExternal'
+import { UpgradeLink } from '../components/UpgradeLink'
+import { purchaseErrorText } from '../native/purchaseLinks'
 
 /** Zo lang na de laatste toetsaanslag rekent de server de invoer door. */
 export const PREVIEW_DEBOUNCE_MS = 400
@@ -150,7 +150,7 @@ export function FinancialPage() {
         if (isApiError(err) && err.status === 401) return
         if (isApiError(err)) {
           setFieldErrors(err.fields ?? {})
-          setNotice({ tone: 'error', text: err.message, upgrade: err.code === 'hw_financial_feature_required' })
+          setNotice({ tone: 'error', text: purchaseErrorText(err.code, err.message), upgrade: err.code === 'hw_financial_feature_required' })
           // Bij vervangen/verwijderen die niets vond, is de lijst verouderd.
           if (err.status === 404) setReloadKey((k) => k + 1)
         } else {
@@ -235,9 +235,7 @@ export function FinancialPage() {
           {!canUseWeekly && (
             <p className="field-hint">
               Weekkosten invoeren kan met een abonnement met volledige financiële invoer.{' '}
-              <button className="button button-link" type="button" onClick={() => void openExternal(sitePage('abonnementen'))}>
-                Bekijk abonnementen op de website
-              </button>
+              <UpgradeLink />
             </p>
           )}
 
@@ -295,9 +293,7 @@ export function FinancialPage() {
             <div className={`alert ${notice.tone === 'error' ? 'alert-error' : 'alert-success'}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
               <p>{notice.text}</p>
               {notice.upgrade && (
-                <button className="button button-link" type="button" onClick={() => void openExternal(sitePage('abonnementen'))}>
-                  Bekijk abonnementen op de website
-                </button>
+                <UpgradeLink />
               )}
             </div>
           )}

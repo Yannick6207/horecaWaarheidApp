@@ -267,6 +267,9 @@ function Dashboard({
           <Link className="button button-secondary" to="/profiel">
             Bedrijfsprofiel
           </Link>
+          <Link className="button button-secondary" to="/instellingen">
+            Instellingen
+          </Link>
         </div>
       </section>
 
@@ -311,6 +314,11 @@ function SubscriptionCard({ subscription }: { subscription: Subscription }) {
           )
         })}
       </ul>
+      <div className="button-row">
+        <Link className="button button-secondary" to="/abonnement">
+          Mijn abonnement
+        </Link>
+      </div>
     </section>
   )
 }

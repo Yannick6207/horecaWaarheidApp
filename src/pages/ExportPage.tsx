@@ -4,9 +4,11 @@ import { exportsApi, type ExportFormat, type ExportOptions, type ExportSelection
 import { isApiError } from '../api/http'
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import { sitePage } from '../config'
-import { isSiteUrl, openExternal } from '../native/openExternal'
+import { isSiteUrl } from '../native/openExternal'
 import { saveExport } from '../native/saveExport'
 import { getPlatform } from '../platform'
+import { UpgradeLink } from '../components/UpgradeLink'
+import { MOBILE_NOTICES, purchaseErrorText, purchaseNoticeText } from '../native/purchaseLinks'
 
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; options: ExportOptions }
 
@@ -86,7 +88,7 @@ export function ExportPage() {
     if (isApiError(err) && err.status === 401) return
     if (isApiError(err) && err.code === 'hw_export_feature_required') {
       setNoticeUpgradeUrl(upgradeUrl(err.details?.upgrade_url ?? upgradeFallback))
-      setNotice({ tone: 'error', text: err.message, upgrade: true })
+      setNotice({ tone: 'error', text: purchaseErrorText(err.code, err.message), upgrade: true })
       return
     }
     if (isApiError(err) && err.status === 429) {
@@ -222,10 +224,8 @@ export function ExportPage() {
         </div>
         {format && !format.available && (
           <div className="alert alert-warning">
-            <p>{format.upgrade_message || 'Dit formaat zit niet in je abonnement.'}</p>
-            <button className="button button-link" type="button" onClick={() => void openExternal(upgradeUrl(options.upgrade_url))}>
-              Bekijk abonnementen
-            </button>
+            <p>{purchaseNoticeText(format.upgrade_message || 'Dit formaat zit niet in je abonnement.', MOBILE_NOTICES.formatNotInPlan)}</p>
+            <UpgradeLink label="Bekijk abonnementen" url={options.upgrade_url} />
           </div>
         )}
 
@@ -269,16 +269,16 @@ export function ExportPage() {
             </label>
           ))}
         </fieldset>
-        <p className="muted small">De standaardkeuzes komen uit je export-instellingen op de website.</p>
+        <p className="muted small">
+          De standaardkeuzes komen uit je <Link to="/instellingen#export">export-instellingen</Link>.
+        </p>
       </section>
 
       {notice && (
         <div className={`alert alert-${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
           <p>{notice.text}</p>
           {notice.upgrade && (
-            <button className="button button-link" type="button" onClick={() => void openExternal(noticeUpgradeUrl)}>
-              Bekijk abonnementen
-            </button>
+            <UpgradeLink label="Bekijk abonnementen" url={noticeUpgradeUrl} />
           )}
         </div>
       )}

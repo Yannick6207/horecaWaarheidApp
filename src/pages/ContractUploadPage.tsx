@@ -3,8 +3,8 @@ import { Link, useNavigate } from 'react-router'
 import { CONTRACT_ACCEPT, CONTRACT_TYPES, contractFileError, contractsApi } from '../api/contracts'
 import { isApiError } from '../api/http'
 import { FieldError } from '../components/FieldError'
-import { sitePage } from '../config'
-import { openExternal } from '../native/openExternal'
+import { UpgradeLink } from '../components/UpgradeLink'
+import { purchaseErrorText } from '../native/purchaseLinks'
 
 /** Bij deze fouten helpt een groter abonnement. */
 const LIMIT_CODES = ['hw_contract_storage_limit', 'hw_contract_analysis_limit']
@@ -54,7 +54,7 @@ export function ContractUploadPage() {
         return
       }
       setNotice({
-        text: isApiError(err) ? err.message : 'Uploaden is mislukt. Probeer het opnieuw.',
+        text: isApiError(err) ? purchaseErrorText(err.code, err.message) : 'Uploaden is mislukt. Probeer het opnieuw.',
         upgrade: isApiError(err) && LIMIT_CODES.includes(err.code),
       })
     }
@@ -115,9 +115,7 @@ export function ContractUploadPage() {
             <div className="alert alert-error" role="alert">
               <p>{notice.text}</p>
               {notice.upgrade && (
-                <button className="button button-link" type="button" onClick={() => void openExternal(sitePage('abonnementen'))}>
-                  Bekijk abonnementen op de website
-                </button>
+                <UpgradeLink />
               )}
             </div>
           )}

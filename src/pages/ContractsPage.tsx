@@ -3,9 +3,9 @@ import { Link, useLocation } from 'react-router'
 import { contractsApi, type ContractSummary, type ContractsList, type ExampleContract } from '../api/contracts'
 import { isApiError } from '../api/http'
 import { FullPageSpinner } from '../components/FullPageSpinner'
-import { sitePage } from '../config'
 import { analysisStatusLabel, endDateLabel, expiryText, riskLabel, riskTone, statusTone } from '../lib/contracts'
-import { openExternal } from '../native/openExternal'
+import { UpgradeLink } from '../components/UpgradeLink'
+import { CONTRACT_LIMIT_HINT, withPlanHint } from '../native/purchaseLinks'
 
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: ContractsList }
 
@@ -78,10 +78,8 @@ function Contracts({ data }: { data: ContractsList }) {
     <>
       {data.limit_notice && (
         <div className="alert alert-warning">
-          <p>{data.limit_notice}</p>
-          <button className="button button-link" type="button" onClick={() => void openExternal(sitePage('abonnementen'))}>
-            Bekijk abonnementen op de website
-          </button>
+          <p>{withPlanHint(data.limit_notice, CONTRACT_LIMIT_HINT)}</p>
+          <UpgradeLink />
         </div>
       )}
 

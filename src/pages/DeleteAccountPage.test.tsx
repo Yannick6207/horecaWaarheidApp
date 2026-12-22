@@ -143,8 +143,10 @@ describe('DeleteAccountPage: minimumtermijn', () => {
     expect(container.textContent).toContain('Nog 9 termijnen')
     expect(input('password')).toBeNull()
 
-    await click(button('Abonnement opzeggen op de website'))
-    expect(openExternal).toHaveBeenCalledWith('https://horecawaarheid.nl/mijn-abonnement/')
+    // Opzeggen kan sinds stap 11 in de app.
+    const cancel = Array.from(container.querySelectorAll('a')).find((a) => a.textContent === 'Abonnement opzeggen')
+    expect(cancel?.getAttribute('href')).toBe('/abonnement/opzeggen')
+    expect(openExternal).not.toHaveBeenCalled()
   })
 
   it('al opgezegd: zegt wanneer het stopt, zonder opzegknop', async () => {
@@ -158,7 +160,7 @@ describe('DeleteAccountPage: minimumtermijn', () => {
     await mount()
 
     expect(container.textContent).toContain('al opgezegd. Het stopt op 30 september 2027')
-    expect(container.textContent).not.toContain('Abonnement opzeggen op de website')
+    expect(container.textContent).not.toContain('Abonnement opzeggen')
   })
 
   it('409 bij verwijderen: schakelt naar de melding', async () => {

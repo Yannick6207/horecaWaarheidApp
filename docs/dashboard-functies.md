@@ -52,14 +52,14 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 | 12 | Export (PDF/KPI-PDF/XLS/CSV/JSON, mailen) | `init`-hook op `?hw_export=1` + nonce | **Ja** (stap 8): `GET /exports/options`, `GET /exports`, `POST /exports/mail` |
 | 13 | AI-chat | REST | **Ja** (sinds stap 1 van fase 2): alle klantroutes |
 | 14 | Bedrijfsprofiel (bekijken, bewerken, richtlijnen) | formulier-post + nonce | **Ja** (stap 9): `GET /profile`, `POST /profile` |
-| 15 | Meldingen-instellingen | formulier-post + nonce | Nee |
-| 16 | Beveiligingsinstellingen | formulier-post + nonce | Nee |
-| 17 | Export-instellingen | formulier-post + nonce | Nee |
-| 18 | Mijn abonnement (status, verbruik, betalingen) | shortcode (GET) | Deels: samenvatting zit in `/dashboard` |
-| 19 | Abonnement opzeggen | `admin_post_hw_subscription_cancel` + nonce | Nee |
-| 20 | Abonnement kiezen en afrekenen (Mollie) | `admin_post_*` + nonce, redirect naar Mollie | Nee |
-| 21 | Capaciteit-add-ons kopen of stoppen | `admin_post_*` + nonce, redirect naar Mollie | Nee |
-| 22 | Facturen (lijst, PDF downloaden, factuurgegevens) | shortcode + `admin_post_hw_invoice_download` + nonce | Nee |
+| 15 | Meldingen-instellingen | formulier-post + nonce | **Ja** (stap 10): `GET /settings`, `POST /settings/notifications` |
+| 16 | Beveiligingsinstellingen | formulier-post + nonce | **Ja** (stap 10): `GET /settings`, `POST /settings/security` |
+| 17 | Export-instellingen | formulier-post + nonce | **Ja** (stap 10): `GET /settings`, `POST /settings/export` |
+| 18 | Mijn abonnement (status, verbruik, betalingen) | shortcode (GET) | **Ja** (stap 11): `GET /subscription`, `GET /subscription/payments` |
+| 19 | Abonnement opzeggen | `admin_post_hw_subscription_cancel` + nonce | **Ja** (stap 11): `GET /subscription/cancel-preview`, `POST /subscription/cancel` |
+| 20 | Abonnement kiezen en afrekenen (Mollie) | `admin_post_*` + nonce, redirect naar Mollie | **Alleen lezen** (stap 12): `GET /subscription/plans`; kiezen en afrekenen op de website (open vraag 2) |
+| 21 | Capaciteit-add-ons kopen of stoppen | `admin_post_*` + nonce, redirect naar Mollie | **Ja** (stap 12): `GET /subscription/addons`, `POST /subscription/addons/{id}/cancel`; kopen op de website |
+| 22 | Facturen (lijst, PDF downloaden, factuurgegevens) | shortcode + `admin_post_hw_invoice_download` + nonce | **Ja** (stap 11): `GET /invoices`, `GET /invoices/{id}/pdf` (factuurgegevens niet) |
 | 23 | Account verwijderen | `admin_post_hw_delete_account` + nonce | **Ja**: `/account/delete-preview`, `/account/delete` |
 | 24 | Login, 2FA, uitloggen, registreren | formulier-post | **Ja**: `/auth/*`, `/me` |
 | — | Backoffice/notities | `admin_post_*`, alleen `manage_options` | Nee, buiten scope (zie open vragen) |
@@ -136,6 +136,7 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Limiet:** 120 statusverzoeken per minuut per contract.
 - **Aanroep nu:** `wp_ajax_*` + nonce `hw_contract_ajax`.
 - **Bearer-endpoint:** **ja**. `GET /contracts/{id}/status` (zelfde limiet, gedeeld met de website). De app pollt elke 2,5 seconden zolang de status `processing` is. `GET /contracts/recover?upload_token=` (stap 4) zoekt alleen in de eigen contracten; 400 zonder token, anders 404. De app stuurt bij elke upload een nieuw `upload_token` (`crypto.randomUUID()`, alleen in het geheugen) en zoekt na een netwerkfout of 5xx tot 8 keer (elke 1,5 s, zoals de website) het contract terug. Na een 4xx zoekt de app niet, want dan is er niets aangemaakt.
+- **Foutcode (sinds 16d, plugin f5cd448):** de status, de upload-respons, de 202 van opnieuw analyseren en de analyse in `GET /contracts/{id}` geven naast `error` ook `error_code`: de code die `hw_mark_contract_analysis_failed()` bewaart (`_hw_contract_analysis_error_code`, bijv. `analysis_limit_reached`). Alleen gevuld als er ook een melding is. Test: `tests/api-contracts-smoke.php`.
 
 ## 6. Contract opnieuw analyseren
 
@@ -212,7 +213,7 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Bearer-endpoint:** **ja** (stap 7), `GET /reports?period=week|month|quarter|year&anchor=` (`includes/api/api-routes-reports.php`): `period`, `anchor`, `periods` (met de keuzes per periode in `anchors`, oudste eerst zoals op de website), `context` (rapport-, tabel- en grafieknaam), `has_data`, `comparison` (label, `has_previous_data`), `kpis` (key, label, waarde, formaat, `trend` met waarde/label/tone), `rows` (nieuwste eerst: key, label, short_label, `has_data`, omzet, kosten, nettowinst, winstmarge, personeelskosten, inkoopkosten, status), `insights` (key, tone, label, title, text, details, confidence) en `generated_at` (ISO 8601) plus `generated_at_label`.
   - **Afwijkend:** een ongeldige periode geeft 400 `rest_invalid_param`; de website valt dan terug op `month`. Een onbekende `anchor` valt net als op de website terug op de nieuwste keuze; `anchor` in het antwoord zegt welke is gebruikt. Geen SVG-coördinaten en geen exportkaarten (vaste grootte, "Gedeeld met", tags en export-URL's); exporteren komt in stap 8.
   - Geen feature-check en geen limiet: elke ingelogde gebruiker ziet rapporten, net als op de website.
-- **In de app:** `src/api/reports.ts` en `src/pages/ReportsPage.tsx` (`/rapporten`): periodekeuze (week, maand, kwartaal, jaar), keuzelijst met de concrete periode (nieuwste eerst), KPI's met groei, een eigen SVG-lijngrafiek van omzet en nettowinst (`src/components/ReportChart.tsx`, zonder library: één as met 0 als lijn, legenda, uitlezing bij aanwijzen/tikken en met de pijltjestoetsen), de analysekaarten met toelichting en de tabel. In de zijbalk (vanaf 900px) en via de knop "Rapporten en trends" op het dashboard; niet in de onderbalk op de telefoon (zes knoppen passen daar niet). Test: `tests/api-reports-smoke.php`.
+- **In de app:** `src/api/reports.ts` en `src/pages/ReportsPage.tsx` (`/rapporten`): periodekeuze (week, maand, kwartaal, jaar), keuzelijst met de concrete periode (nieuwste eerst), KPI's met groei, een eigen SVG-lijngrafiek van omzet en nettowinst (`src/components/ReportChart.tsx`, zonder library: één as met 0 als lijn, legenda, uitlezing bij aanwijzen/tikken en met de pijltjestoetsen), de analysekaarten met toelichting en de tabel. In de zijbalk (vanaf 900px), op de telefoon onder "Meer" (sinds stap 10) en via de knop "Rapporten en trends" op het dashboard. Test: `tests/api-reports-smoke.php`.
   - **Afwijkend in de weergave:** een periode zonder invoer toont in de tabel "Geen invoer" in plaats van de status van de website ("Risico", omdat de winst 0 is; zie open vraag 11). De betrouwbaarheidspercentages van de inzichten toont de app niet (zie open vraag 11).
 - **Let op bij het testen:** weekkosten tellen in het rapport op de maandag van hun week (`periode_startdatum`), niet op de invoerdatum. Kosten ingevoerd op dinsdag 1 december tellen dus in november als die week op maandag 30 november begint. Dat is bestaand gedrag.
 
@@ -271,28 +272,29 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
   - `POST /profile`: opslaan via `hw_save_profile_values()`; 200 met het bijgewerkte profiel en `message`, 400 `hw_profile_invalid` met een melding per veld in `data.fields`
   - **Afwijkend:** POST in plaats van PUT vanwege de CORS-regels. Een ontbrekend veld telt als leeg, net als in het websiteformulier (de app stuurt altijd alle velden).
   - Test: `tests/api-profile-smoke.php` (vergelijkt de opgeslagen meta en de richtlijnen met de websitefuncties).
-- **In de app:** `src/api/profile.ts` en `src/pages/ProfilePage.tsx` (`/profiel`): de gegevens, "Bedrijfsprofiel bewerken" met dezelfde velden (numeriek toetsenbord bij KVK, medewerkers, omzet en percentage; keuzelijst voor het horecatype), veldfouten van de server onder het veld, en de KPI-richtlijnen met meter, status en uitleg. In de zijbalk (vanaf 900px) en via de knop "Bedrijfsprofiel" op de accountkaart van het dashboard. De app filtert tijdens het typen geen tekens weg zoals de website; de server valideert.
+- **In de app:** `src/api/profile.ts` en `src/pages/ProfilePage.tsx` (`/profiel`): de gegevens, "Bedrijfsprofiel bewerken" met dezelfde velden (numeriek toetsenbord bij KVK, medewerkers, omzet en percentage; keuzelijst voor het horecatype), veldfouten van de server onder het veld, en de KPI-richtlijnen met meter, status en uitleg. In de zijbalk (vanaf 900px), op de telefoon onder "Meer" (sinds stap 10) en via de knop "Bedrijfsprofiel" op de accountkaart van het dashboard. De app filtert tijdens het typen geen tekens weg zoals de website; de server valideert.
 
-## 15. Meldingen-instellingen
+## 15-17. Instellingen: meldingen, beveiliging en export
 
-- **Bestanden:** `includes/shortcodes-account.php` (`hw_notifications_settings_shortcode`).
-- **In en uit:** `hw_notify_kpi`, `hw_notify_contracts`, `hw_notify_advice` (aan/uit) en `hw_notify_frequency` (direct/daily/weekly).
-- **Aanroep nu:** formulier-post, nonce `hw_save_notifications`.
-- **Bearer-endpoint:** nee.
+Drie pagina's onder Instellingen op de website, in de app één scherm met drie blokken (stap 10).
 
-## 16. Beveiligingsinstellingen
+- **Bestanden:** `includes/shortcodes-account.php` (`hw_notifications_settings_shortcode`, `hw_security_settings_shortcode`, `hw_export_settings_shortcode`, `hw_send_login_email_notification`), `includes/api/api-routes-settings.php`.
+- **Meldingen (15), in en uit:** `hw_notify_kpi`, `hw_notify_contracts` (beide standaard aan), `hw_notify_advice` (standaard uit) en `hw_notify_frequency` (direct/daily/weekly, standaard weekly). Alleen lezen: status en tijdstip van de laatste KPI-mail (`hw_last_kpi_email_*`). Nonce `hw_save_notifications`.
+- **Beveiliging (16), in en uit:** `hw_security_login_email` (standaard aan), `hw_security_2fa_preference` (standaard uit; `hw_two_factor_enabled()` leest hem bij het inloggen op de website en in de app) en `hw_security_session_timeout` (30/60/120/240 minuten, standaard 120). Alleen lezen: de laatste 2FA- en loginmail. Nonce `hw_save_security`.
+- **Export (17), in en uit:** `hw_export_default_period` (5 periodes), `hw_export_default_format` (pdf/xls/csv/json) en `hw_export_include_financials`/`_contracts` (standaard aan) en `_advices` (standaard uit). Dit zijn de standaardkeuzes van de export (functie 12). Nonce `hw_save_export_settings`.
+- **Refactor (stap 10):** de opslaglogica uit de drie shortcodes staat nu in `hw_save_notification_settings()`, `hw_save_security_settings()` en `hw_save_export_settings()` (argument: de formulierwaarden, zoals `$_POST`). De keuzelijsten staan in `hw_notification_frequency_options()`, `hw_security_session_timeout_options()`, `hw_export_settings_period_options()` en `hw_export_settings_format_options()`, en de mailstatus (label, tijd, toelichting) in `hw_settings_mail_status()`. De pagina's gebruiken dezelfde functies en zijn byte voor byte gelijk gebleven: de HTML is vóór en na vergeleken in zes toestanden (leeg, met verschillende mailstatussen, na een geldige POST, na een POST met ongeldige waarden en met een foute nonce), en de opgeslagen meta ook. `GET /exports/options` gebruikt sindsdien dezelfde lijst met periodes en formaten als de pagina Export-instellingen (voorheen een kopie).
+- **Bearer-endpoint:** **ja** (stap 10), alleen Bearer:
+  - `GET /settings`: `notifications` (kpi, contracts, advice, frequency, `frequency_options`, `last_kpi_mail`), `security` (login_email, two_factor, session_timeout, `session_timeout_options`, `last_two_factor_mail`, `last_login_mail`) en `export` (default_period, default_format, include_financials, include_contracts, include_advices, `period_options`, `format_options`). Zonder opgeslagen waarde staat de standaard van het formulier erin. Een mailstatus is `null` of `{status, label, time (ISO 8601), time_label, hint}` met de teksten van de website.
+  - `POST /settings/notifications`, `POST /settings/security`, `POST /settings/export`: opslaan via de functies hierboven; 200 met alle instellingen en `message` (de melding van de website).
+  - **Afwijkend:** POST in plaats van PUT vanwege de CORS-regels. Een ontbrekende of ongeldige waarde geeft 400 (`rest_missing_callback_param` of `rest_invalid_param`); de website zet dan stil de standaard of zet een vinkje uit. `session_timeout` mag ontbreken: dan blijft de opgeslagen waarde staan (anders zou opslaan vanuit de app hem terugzetten naar 120). `current_quarter`/`current_year` zijn geen keuze voor de standaardperiode, net als op de pagina.
+  - Test: `tests/api-settings-smoke.php` (slaat dezelfde keuzes op via de API en via de echte websiteformulieren met nonce en vergelijkt de meta, controleert de mailstatus op de pagina's, dat 2FA bij de volgende login gevraagd wordt en dat `GET /exports/options` de nieuwe standaard overneemt).
+- **In de app:** `src/api/settings.ts` en `src/pages/SettingsPage.tsx` (`/instellingen`): blokken Meldingen, Beveiliging en Export-instellingen, elk met een eigen knop Opslaan en een eigen melding (net als de drie pagina's op de website); een blok houdt zijn nog niet opgeslagen keuzes als een ander blok opslaat. Export-instellingen heeft de knop "Data exporteren" naar `/rapporten/export`, en het exportscherm linkt terug naar `/instellingen#export`. Bereikbaar via de zijbalk (vanaf 900px), "Meer" op de telefoon en de knop "Instellingen" op de accountkaart van het dashboard.
+  - **Afwijkend in de weergave:** geen sessietime-out (besluit bij open vraag 5); de API stuurt hem ook niet mee bij opslaan. Bij een mislukte mail toont de app de status zonder de SMTP-uitleg van de website (die is voor de beheerder). De uitleg bij loginmeldingen zegt dat de mail ook bij inloggen in de app komt (`/auth/login` roept de `wp_login`-hook aan); 2FA geldt in de app vanaf de volgende keer inloggen, bestaande tokens blijven geldig. Een opgeslagen waarde die geen keuze is, wordt in de keuzelijst de eerste keuze, zoals de browser dat op de website doet.
+  - Zie open vraag 14 voor wat ik in de bestaande logica opmerkte.
 
-- **Bestanden:** `includes/shortcodes-account.php` (`hw_security_settings_shortcode`, `hw_send_login_email_notification`).
-- **In en uit:** `hw_security_login_email` (loginmelding per mail), `hw_security_2fa_preference`, `hw_security_session_timeout` (30/60/120/240 minuten). Alleen lezen: tijdstip en status van de laatste loginmail.
-- **Aanroep nu:** formulier-post, nonce `hw_save_security`.
-- **Bearer-endpoint:** nee. Zie open vraag 5 over wat de sessietime-out betekent voor app-tokens.
+### Navigatie op de telefoon (stap 10)
 
-## 17. Export-instellingen
-
-- **Bestanden:** `includes/shortcodes-account.php` (`hw_export_settings_shortcode`).
-- **In en uit:** `hw_export_default_period`, `hw_export_default_format`, plus de standaardkeuzes voor wat er in de export zit.
-- **Aanroep nu:** formulier-post, nonce `hw_save_export_settings`.
-- **Bearer-endpoint:** nee.
+De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **Meer**. Het scherm `/meer` (`src/pages/MorePage.tsx`) toont Adviezen, Rapporten, Bedrijfsprofiel, Instellingen en (sinds stap 11) Abonnement. "Meer" staat aan op `/meer` en op de schermen eronder. Vanaf 900px staat alles in de zijbalk en is "Meer" verborgen. De lijsten staan in `src/components/navigation.tsx` (`NAV_ITEMS`, `MORE_ITEMS`). Adviezen stond eerst in de onderbalk en staat nu onder Meer (besluit 22-12-2026); het adviesblok op het dashboard linkt er nog steeds naar.
 
 ## 18. Mijn abonnement
 
@@ -301,7 +303,15 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Bestanden:** `includes/subscriptions.php` (`hw_user_subscription_summary`, `hw_subscription_usage_items`, `hw_subscription_plans`), `includes/subscription-payments/customer-history.php` (`hw_my_subscription_shortcode`, `hw_get_user_payments_page`), `includes/capacity-addons.php` (`hw_capacity_addon_active_credits`).
 - **Uit:** plan, naam, status, bron, datums, verbruiksitems (gebruikt, limiet, resterend) en betalingen (gepagineerd, filterbaar).
 - **Aanroep nu:** shortcode (GET).
-- **Bearer-endpoint:** gedeeltelijk. `/dashboard` geeft `subscription` (plan, status, drie verbruikstellers). Datums, betalingen en add-ons ontbreken.
+- **Refactor (stap 11):** de gegevens van het blok Mijn abonnement staan nu in `hw_subscription_details()` (abonnement, samenvatting, labels, `can_cancel`), gedeeld door de pagina en de API. De pagina is byte voor byte gelijk gebleven.
+- **Bearer-endpoint:** **ja** (stap 11, `includes/api/api-routes-subscription.php`), alleen Bearer:
+  - `GET /subscription`: plan, naam, `plan_label`, status en `status_label`, bron, `amount_cents`/`amount_label` ("Prijs per maand"), periode, start, minimale looptijd, volgende betaling, automatische verlenging, `is_cancelled`, `active_until` (ISO 8601) en `active_until_label` (alleen als opgezegd), mandaatstatus, `can_cancel`, `usage[]` (met `usage_text` en `remaining_text`, de zinnen van de website) en `manage_url` (de abonnementenpagina).
+  - `GET /subscription/payments?page=&status=&plan=`: `items` (datum, pakket, bedrag, korting, status met `status_label` en `status_tone`, `reference` alleen als echte Mollie-referentie), `page`, `per_page` (10), `total`, `total_pages` en `filters` (statussen en pakketten die voorkomen).
+  - Test: `tests/api-subscription-smoke.php`.
+  - **Afwijkend:** de betaalreferentie alleen van de eigen gebruiker, zoals een klant hem op de website ziet; beheerders zien op de website ook interne referenties.
+- **In de app:** `src/api/subscription.ts` en `src/pages/SubscriptionPage.tsx` (`/abonnement`): de gegevens zoals op de website, het verbruik met balk (onbeperkt: geen balk), de waarschuwing bij 80% en het add-on-tegoed als tekst, de betalingsgeschiedenis en de facturen (functie 22), elk met statusfilter (betalingen ook per pakket), "Vorige"/"Volgende" en een eigen laad-, lege- en foutstatus. "Wijzigen" gaat (sinds stap 12) naar `/abonnement/pakketten` en staat er alleen in de browser en Tauri (open vraag 2); "Opzeggen" staat er alleen als `can_cancel`, op alle platforms. Bereikbaar via de zijbalk (vanaf 900px), "Meer" op de telefoon en de knop "Mijn abonnement" op de abonnementskaart van het dashboard.
+  - **Afwijkend in de weergave:** filteren gebeurt meteen bij een keuze (geen knop "Filteren"). Bij een bereikte limiet staan "Extra capaciteit kopen" (niet bij Free) en "Upgrade abonnement" (niet bij Pro) er sinds stap 12, zoals op de website, maar alleen in de browser en Tauri; ze gaan naar `/abonnement/pakketten`.
+  - Let op: `GET /subscription` doet hetzelfde als de pagina en kan dus betaalrecords en facturen aanmaken (open vraag 15c).
 
 ## 19. Abonnement opzeggen
 
@@ -310,7 +320,12 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Uit:** de einddatum (`hw_subscription_active_until`) of een fout. Bij een minimumtermijn blijven de resterende betalingen staan.
 - **Limiet:** 5 per uur.
 - **Aanroep nu:** `admin_post_hw_subscription_cancel` + nonce.
-- **Bearer-endpoint:** nee.
+- **Refactor (stap 11):** de opzeglogica staat nu in `hw_cancel_user_subscription()` (incasso stoppen bij de provider, opzegging lokaal klaarzetten, add-on-verlengingen stoppen, mail), de gegevens van de opzegpagina in `hw_subscription_cancel_preview()` en het aantal resterende afschrijvingen in `hw_subscription_remaining_payments()`. Rate limit en nonce regelt de aanroeper. De pagina is byte voor byte gelijk gebleven.
+- **Bearer-endpoint:** **ja** (stap 11), alleen Bearer:
+  - `GET /subscription/cancel-preview`: `cancellable`, `reasons` (de zes redenen van de website), en als opzegbaar: naam, prijs, startdatum, `effective_at`/`effective_at_label`, `remaining_payments` en `confirmation` (`title`, `text`, `payments`: de teksten van de bevestigingsvraag op de website). Zonder betaald abonnement of als het al is opgezegd: `cancellable: false` met `message`.
+  - `POST /subscription/cancel` met `reason` en `note`: 200 met `message` ("Je abonnement is opgezegd en blijft actief tot …") en het nieuwe `subscription`. Fouten: 400 `hw_cancel_reason_required` (met `data.fields.reason`), 409 `hw_subscription_not_cancellable`, 429 `hw_api_rate_limited` (5 per uur, gedeeld met de website), 502 `hw_cancel_provider_failed`, 500 `hw_cancel_save_failed`.
+  - **Afwijkend:** opnieuw opzeggen geeft 409. De website zegt een al opgezegd abonnement opnieuw op (nieuwe mail, reden overschreven) en meldt zonder betaald abonnement toch "opgezegd" (open vraag 15a en b).
+- **In de app:** `src/pages/CancelSubscriptionPage.tsx` (`/abonnement/opzeggen`, via "Opzeggen" op Mijn abonnement): de gegevens, de reden (verplicht, met de melding van de website), de toelichting en een bevestigingsdialoog met de teksten uit `confirmation` ("Abonnement behouden" heeft de focus). Na opzeggen terug naar `/abonnement` met de melding van de server. Een 409 (bijv. intussen op de website opgezegd) toont de melding van de server in plaats van het formulier. "Terug" gaat naar Mijn abonnement; op de website gaat die knop naar de abonnementenpagina.
 
 ## 20. Abonnement kiezen en afrekenen
 
@@ -318,7 +333,11 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **In:** plan, periode (maanden), korting- of toegangscode en factuurgegevens van de klant (`hw_save_invoice_customer_meta`).
 - **Uit:** een redirect naar de Mollie-checkout. Na betaling activeert de webhook het abonnement en volgt de bevestigingspagina.
 - **Aanroep nu:** `admin_post_*` + nonce, redirect naar een externe URL.
-- **Bearer-endpoint:** nee. Zie open vraag 2 (regels van de App Store en Google Play).
+- **Bearer-endpoint:** alleen lezen (stap 12, besluit open vraag 2):
+  - `GET /subscription/plans`: `current_plan`, `plans[]` (id, naam, `amount_cents`, `price_label`, doelgroep, `popular`, `features` (de eerste zeven, zoals de kaart), `limits`, `limit_labels` (de vier regels van de kaart) en `current`) en `manage_url` (de pagina Abonnementen).
+  - **Afwijkend:** roept `hw_ensure_user_subscription_history()` niet aan; de pagina Abonnementen doet dat wel (na het bepalen van het huidige pakket, dus zonder invloed op de kaarten).
+  - Test: `tests/api-subscription-plans-smoke.php`.
+- **In de app:** `src/pages/PlansPage.tsx` (`/abonnement/pakketten`, via "Wijzigen" op Mijn abonnement): de pakketkaarten en het blok Extra capaciteit (functie 21). "Kies pakket" en "Upgrade abonnement" openen de pagina Abonnementen in de browser; daar kies je opnieuw, want een pakket kiezen gaat met een nonce-formulier en heeft geen link per pakket. De app zegt erbij dat je op de website inlogt met hetzelfde account. **Alleen in de browser en Tauri** (`canShowPurchaseOptions()` in `src/native/purchaseLinks.ts`); op iOS en Android gaat dit scherm terug naar Mijn abonnement.
 
 ## 21. Capaciteit-add-ons
 
@@ -326,14 +345,26 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **In:** add-on-sleutel, of een order-id om te stoppen.
 - **Uit:** een redirect naar Mollie, of een melding dat de add-on gestopt is.
 - **Aanroep nu:** `admin_post_*` + nonce.
-- **Bearer-endpoint:** nee.
+- **Refactor (stap 12):** een extra gebruiker stoppen staat nu in `hw_cancel_capacity_addon_order($user_id, $order_id)` (geeft `true` of `hw_addon_not_found`/`hw_addon_cancel_failed`), de meldingen van het blok in `hw_capacity_addon_notices()`. De handler en `hw_render_capacity_addons()` gebruiken ze; de HTML is byte voor byte gelijk gebleven (Free en Plus met tegoed en een extra gebruiker, met vier meldingen, plus het tegoedblok op het dashboard).
+- **Bearer-endpoint:** **ja** (stap 12), alleen Bearer:
+  - `GET /subscription/addons`: `plan`, `intro`, `available` (false bij Free, met `message` van de website), `products[]` (sleutel, label, `amount_label` met " p/m" bij een extra gebruiker), `credits[]` (label, `text` zoals "7 van 10 resterend - geldig t/m 01-03-2027", vervaldatum), `extra_users[]` (`text` "Actief t/m …", `can_cancel` als de verlenging loopt) en `manage_url` (`mijn-abonnement#extra-capaciteit`).
+  - `POST /subscription/addons/{id}/cancel`: 200 met `message` en de bijgewerkte `addons`; 404 `hw_addon_not_found` (geen extra gebruiker van jou), 502 `hw_addon_cancel_failed` (Mollie). Opnieuw stoppen geeft, net als op de website, weer 200.
+  - **Afwijkend:** de labels van het tegoed zijn Analyses, Opslag en AI-chat (zoals het tegoedblok op het dashboard); het blok op Mijn abonnement zegt "Storage" en "Ai chat" (open vraag 16b). Bijkopen kan niet via de API.
+  - Test: `tests/api-subscription-plans-smoke.php` (vergelijkt met de pagina's, stopt via de API en via de websitefunctie en vergelijkt de bestelling, en controleert dat een fout bij Mollie niets verandert).
+- **In de app:** blok "Extra capaciteit" op `/abonnement`, op alle platforms: het tegoed, de extra gebruikers en "Opzeggen" (met een bevestigingsvraag; de website zegt meteen op). "Extra capaciteit bijkopen" en de producten met prijs alleen in de browser en Tauri, via `/abonnement/pakketten#extra-capaciteit`; "Bijkopen" opent het blok op de website.
 
 ## 22. Facturen
 
 - **Bestanden:** `includes/subscription-invoices.php` (`hw_get_user_invoices_page`, `hw_user_can_view_invoice`, `hw_handle_invoice_download`, `hw_generate_invoice_pdf`, `hw_invoice_customer_meta`).
 - **Uit:** de factuurlijst (nummer, datum, bedrag excl. en incl. btw, betaalstatus, periode) en het PDF-bestand.
 - **Aanroep nu:** shortcode + `admin_post_hw_invoice_download` + nonce `hw_invoice_download_{id}`.
-- **Bearer-endpoint:** nee.
+- **Refactor (stap 11):** het pad van de PDF (zo nodig eerst aanmaken) staat nu in `hw_invoice_pdf_path()`, gedeeld door de download op de website en de API.
+- **Bearer-endpoint:** **ja** (stap 11), alleen Bearer:
+  - `GET /invoices?page=&status=`: `items` (factuurnummer, datum, periode, bedrag, status met `status_label`/`status_tone`), `page`, `per_page` (10), `total`, `total_pages` en `filters.statuses`.
+  - `GET /invoices/{id}/pdf`: de PDF als attachment met `Content-Disposition` (`<factuurnummer>.pdf`) en `Cache-Control: no-store`.
+  - **Afwijkend:** facturen alleen voor de eigenaar, anders 404. Op de website mogen beheerders en support (`hw_user_can_view_invoice`) ook andermans factuur openen.
+  - Factuurgegevens van de klant (`hw_invoice_customer_meta`) staan niet in de API; die worden bij het afrekenen ingevuld (functie 20).
+- **In de app:** in het blok Facturen op `/abonnement`: per factuur een knop "PDF" (op de telefoon "Delen") die `apiRequestFile` gebruikt en het bestand via `saveExport` opslaat of deelt, net als de export (functie 12).
 
 ## 23. Account verwijderen
 
@@ -387,16 +418,17 @@ Oorspronkelijk plan:
 **Profiel: klaar (stap 9).** Test: `tests/api-profile-smoke.php`; scherm: `src/pages/ProfilePage.tsx`. `POST /profile` in plaats van `PUT`.
 - ~~`GET /profile`, `PUT /profile`: via `hw_get_profile_values`/`hw_save_profile_values`, plus de richtlijnrijen en horecatype-opties~~
 
-**Instellingen:**
-- `GET /settings`, `PUT /settings/notifications`, `PUT /settings/security`, `PUT /settings/export`
+**Instellingen: klaar (stap 10).** Test: `tests/api-settings-smoke.php`; scherm: `src/pages/SettingsPage.tsx`. POST in plaats van PUT; een ongeldige waarde geeft 400; `session_timeout` mag ontbreken.
+- ~~`GET /settings`, `PUT /settings/notifications`, `PUT /settings/security`, `PUT /settings/export`~~
 
-**Abonnement en facturen:**
-- `GET /subscription`: volledige samenvatting, verbruik en add-on-tegoed
-- `GET /subscription/payments?page=`
-- `GET /subscription/cancel-preview`: redenen, einddatum en of opzeggen mogelijk is
-- `POST /subscription/cancel`
-- `GET /invoices?page=`, `GET /invoices/{id}/pdf`
-- Afrekenen en add-ons: afhankelijk van open vraag 2. Bijvoorbeeld `GET /subscription/plans` (alleen lezen) en de checkout via de website in de externe browser.
+**Abonnement en facturen: klaar (stap 11).** Test: `tests/api-subscription-smoke.php`; schermen: `src/pages/SubscriptionPage.tsx` en `src/pages/CancelSubscriptionPage.tsx`. Filters op status (en pakket bij betalingen) zijn erbij. Opnieuw opzeggen geeft 409; facturen alleen voor de eigenaar. Add-ons staan nog niet in de app.
+- ~~`GET /subscription`: volledige samenvatting, verbruik en add-on-tegoed~~
+- ~~`GET /subscription/payments?page=`~~
+- ~~`GET /subscription/cancel-preview`: redenen, einddatum en of opzeggen mogelijk is~~
+- ~~`POST /subscription/cancel`~~
+- ~~`GET /invoices?page=`, `GET /invoices/{id}/pdf`~~
+- Afrekenen en add-ons: **klaar (stap 12)** volgens het besluit bij open vraag 2. Test: `tests/api-subscription-plans-smoke.php`; schermen: `src/pages/PlansPage.tsx` en het blok Extra capaciteit op `SubscriptionPage.tsx`.
+- ~~`GET /subscription/plans` (alleen lezen)~~, ~~`GET /subscription/addons`~~, ~~`POST /subscription/addons/{id}/cancel`~~; de checkout blijft op de website. Bijvoorbeeld `GET /subscription/plans` (alleen lezen) en de checkout via de website in de externe browser.
 
 ## Voorgestelde bouwvolgorde
 
@@ -410,9 +442,9 @@ Oorspronkelijk plan:
 7. **Rapporten.** Refactor van het view model (data los van SVG). Klaar, met `hw_build_report_data()` gedeeld door de rapportpagina en de API.
 8. **Export en mail.** Klaar: CSV, XLS en JSON geven de inhoud terug zoals de PDF-functies; opslaan/delen per platform (deelmenu op de telefoon, opslaan-venster in Tauri). Zie open vraag 12.
 9. **Bedrijfsprofiel.** Klaar, met de richtlijnen uit `hw_profile_guideline_rows()`. Zie open vraag 13.
-10. **Instellingen** (meldingen, beveiliging, export).
-11. **Abonnement: status, betalingen, facturen, opzeggen.**
-12. **Afrekenen en add-ons.** Pas na een besluit over open vraag 2.
+10. **Instellingen** (meldingen, beveiliging, export). Klaar, met de opslaglogica als functies die de website en de API delen, en een "Meer"-menu op de telefoon. Zie open vragen 5 en 14.
+11. **Abonnement: status, betalingen, facturen, opzeggen.** Klaar, met de abonnements-, opzeg- en factuurlogica als functies die de website en de API delen. Zie open vraag 15.
+12. **Afrekenen en add-ons.** Klaar, volgens het besluit bij open vraag 2: pakketten en add-ons alleen lezen, kopen via de website (alleen vanuit de browser en Tauri), een extra gebruiker stoppen in de app. Zie open vraag 16.
 
 Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` → scherm in de app → commit.
 
@@ -427,9 +459,19 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
 
    **Besluit (21-12-2026):** eerst (a), in stap 4 gebouwd. Daarna een aparte stap 4b met de scanner. Uitgezocht: geen gratis Capacitor-plugin levert een PDF met tekstlaag. De ML Kit-scanner (Android) en VisionKit (iOS) geven beelden of een beeld-PDF; de Capawesome-scanner zegt zelf dat er geen OCR in zit (en is een betaalde Insiders-plugin); de Capgo-scanner geeft alleen afbeeldingen. Alleen de commerciële Docutain-SDK zet herkende tekst in de PDF. Plan voor 4b: scanner + OCR op het toestel (ML Kit Text Recognition / Apple Vision) en in de app een PDF bouwen met de scan en een onzichtbare tekstlaag (pdf-lib). Eerst op een echt toestel testen of de OCR goed genoeg is en of Smalot die tekstlaag leest. Tauri houdt alleen bestand kiezen.
 2. **Afrekenen in de iOS- en Android-app.** Een digitaal abonnement verkopen via Mollie binnen de app kan in strijd zijn met de regels van Apple en Google. Mijn voorstel: de app toont status, verbruik en facturen en laat opzeggen toe, en voor kiezen, upgraden en add-ons opent de app de website in de externe browser. Akkoord, of wil je dit anders?
+
+   **Besluit (22-12-2026):** akkoord, per platform. Bij het uitwerken bleek dat ook een link naar afrekenen op de website in de EER niet zomaar mag: Apple vraagt daarvoor de External Purchase-entitlement, Google het External Offers Program (aanmelding, een waarschuwingsscherm en commissie; de exacte voorwaarden en percentages vóór publicatie nakijken bij Apple en Google). Daarom:
+   - **Browser en Tauri:** pakketten en extra capaciteit met prijzen (`/abonnement/pakketten`), "Wijzigen", "Kies pakket", "Bijkopen" en de knoppen "Bekijk abonnementen" naar de website.
+   - **iOS en Android:** geen prijzen van pakketten of add-ons en geen knoppen of links naar kopen, upgraden of de abonnementenpagina (`canShowPurchaseOptions()` in `src/native/purchaseLinks.ts`, `src/components/UpgradeLink.tsx`). Wel status, verbruik, het eigen bedrag, betalingen, facturen, opzeggen en een extra gebruiker stoppen.
+   - "Abonnement opzeggen" op het scherm Account verwijderen gaat nu naar `/abonnement/opzeggen` in de app in plaats van naar de website.
+   - Meldingen van de server die naar upgraden of een hoger pakket verwijzen, vervangt de app op iOS en Android door een vaste melding: wat er bereikt is, plus dat een groter abonnement meer biedt, zonder knop of link (besluit open vraag 16d). In de browser en Tauri blijft de tekst van de server staan, met de knop.
 3. **Backoffice/notities** (`[horecawaarheid_notities]`) is alleen voor beheerders (`manage_options`). Ik laat dit buiten de app, tenzij je het wel wilt.
 4. **Liveberekening bij financiële invoer.** Mijn voorstel is `POST /financial/preview` (server rekent, de app debouncet), zodat er geen derde kopie van de formules komt. Het nadeel is dat dit offline niet werkt. Akkoord?
 5. **Sessietime-out (beveiliging).** Die instelling geldt nu voor de websitesessie. Moet die in de app ook de levensduur van de tokens beperken, of tonen we hem in de app alleen als website-instelling?
+
+   **Uitgezocht (22-12-2026):** `hw_security_session_timeout` wordt alleen opgeslagen en op de pagina Beveiliging getoond. Er is geen code die hem toepast: geen `auth_cookie_expiration`-filter en geen controle bij een verzoek. Ook op de website verloopt een sessie dus niet na 30-240 minuten. App-tokens: access 15 minuten, refresh 30 dagen (`HW_API_ACCESS_TTL`, `HW_API_REFRESH_TTL`).
+
+   **Besluit (22-12-2026):** niet tonen in de app. De API geeft en bewaart hem wel (zoals de website), en opslaan vanuit de app laat hem staan. Of de website hem moet gaan toepassen, staat bij open vraag 14 (a).
 6. **Voorbeeldcontracten.** `hw_analyze_example_contract_with_ai()` wordt bij elke weergave aangeroepen. Ik heb nog niet gecontroleerd of het resultaat wordt gecachet. Als dat niet zo is, kost elke weergave in de app een AI-aanroep. Wil je dat ik dit eerst uitzoek of cache?
 
    **Antwoord (21-12-2026):** er was geen cache; elke weergave op de website kostte een Claude-aanroep. In stap 5 is een cache toegevoegd (30 dagen, per voorbeeld, analysediepte, model en bestandsversie), gedeeld door de website en de app. Een fout wordt niet gecachet.
@@ -459,3 +501,45 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
     - (b) De **KPI-richtlijnen** gaan over de week van de laatst *aangemaakte* invoer (`hw_get_latest_post_for_user()` sorteert op postdatum; `hw_calculate_financials()` telt daarna de dagomzet en weekkosten van die week op). Voer je achteraf een oudere week in, dan tonen de richtlijnen die oudere week in plaats van de nieuwste. Hetzelfde soort verschil als bij open vraag 10.
     - (c) Een **backslash** in een tekstveld verdwijnt bij opslaan: `hw_save_profile_values()` doet `wp_unslash()` en `update_user_meta()` doet dat nog een keer. Op de website en in de app.
     - (d) De bedragen worden opgeslagen als tekst met een **harde spatie** na het euroteken ("€ 25.000"); de API geeft die zo door in `value` en `display_value`.
+
+14. **Opvallend in de bestaande instellingenlogica (stap 10, niet aangepast).** De API geeft en bewaart hetzelfde als de website. Wil je dat ik hier iets aan doe?
+    - (a) **"Sessie verloopt na"** wordt nergens toegepast (zie open vraag 5). Op de website belooft de pagina iets wat niet gebeurt. Toepassen (bijv. via `auth_cookie_expiration` of een controle op de laatste activiteit), of de keuze weghalen?
+    - (b) **Contractmeldingen** en **Nieuwe adviezen** worden opgeslagen, maar geen code leest `hw_notify_contracts` of `hw_notify_advice`. Er worden geen contract- of adviesmeldingen verstuurd, wat de schakelaars ook zeggen.
+    - (c) **"Dagelijks overzicht"** en **"Wekelijks overzicht"** bestaan niet. Bij een andere frequentie dan Direct slaat `hw_maybe_send_kpi_warning_email()` de KPI-mail over (status `skipped_frequency`), en er is geen cron die later een overzicht stuurt. Wie Wekelijks kiest, krijgt dus nooit een KPI-mail.
+    - (d) Zonder opgeslagen frequentie toont de pagina (en de app) **"Wekelijks overzicht"**, maar `hw_maybe_send_kpi_warning_email()` stuurt dan juist **direct** (lege waarde telt als direct). Pas na de eerste keer opslaan geldt Wekelijks echt, en dan krijgt de gebruiker geen mail meer (zie c).
+    - (e) De toelichting bij **Loginmeldingen per e-mail** op de website ("Bewaar je voorkeur om bij nieuwe aanmeldingen een waarschuwing te ontvangen.") klinkt alsof er alleen een voorkeur wordt bewaard; de mail wordt wel echt verstuurd. De app zegt: "Ontvang een waarschuwing per e-mail bij elke nieuwe aanmelding, ook in de app."
+
+15. **Opvallend in de bestaande abonnementslogica (stap 11, niet aangepast).** De API geeft dezelfde gegevens als de website; alleen opnieuw opzeggen weigert de API (409). Wil je dat ik hier iets aan doe?
+    - (a) Zonder betaald abonnement (bijv. Free) geeft `hw_cancel_user_subscription()` "niets opgezegd" terug, maar `hw_handle_subscription_cancel` stuurt toch door naar Mijn abonnement met de melding "opgezegd" en een **lege datum**. Normaal komt niemand daar, want de opzegpagina toont dan geen formulier; alleen met een oud of zelfgemaakt formulier.
+    - (b) Een **al opgezegd** abonnement kan op de website **opnieuw opgezegd** worden: `hw_get_active_paid_subscription()` vindt het nog (status `pending_cancel`), dus de opzegpagina toont het formulier weer. Opnieuw opzeggen stuurt een nieuwe bevestigingsmail en overschrijft de eerste reden en toelichting.
+    - (c) **Mijn abonnement bekijken** maakt gegevens aan: `hw_ensure_user_subscription_history()` maakt zo nodig betaalrecords, facturen en factuurmails aan en kan Mollie aanroepen om de laatste betaling te synchroniseren. `GET /subscription` doet dat dus ook, bij elke keer dat de app het scherm opent. Een GET die schrijft en mails kan sturen, is onverwacht.
+    - (d) **"Prijs per maand"** komt uit de pakketconfiguratie (`hw_user_subscription_summary()`), niet uit wat de klant werkelijk betaalt. Met korting of een oude prijs klopt het niet: in de test staat er € 64,95 tegenover een betaling van € 49,00.
+    - (e) Na de opzegbevestiging toont de website **"blijft actief tot"** met de datum uit het abonnement (`hw_subscription_cancel_effective_at()`), niet uit de redirect (`hw_subscription_active_until` wordt niet gelezen). Is die datum leeg, dan staat er een lege datum (samen met (a)).
+
+16. **Opvallend bij pakketten en extra capaciteit (stap 12, niet aangepast).** De API geeft dezelfde gegevens als de website. Wil je dat ik hier iets aan doe?
+    - (a) **Extra capaciteit bekijken kan Mollie aanroepen:** `hw_capacity_addon_active_user_orders()` roept `hw_maybe_recover_capacity_addon_recurring()` aan, die voor een extra gebruiker zonder Mollie-abonnement (na 10 minuten) alsnog een abonnement bij Mollie aanmaakt. Dat gebeurt bij Mijn abonnement, het tegoedblok op het dashboard en dus ook bij `GET /subscription/addons`. Zelfde soort punt als open vraag 15c.
+    - (b) Het blok **Extra capaciteit** op Mijn abonnement noemt het tegoed "Analyses", "**Storage**" en "**Ai chat**" (`ucfirst(str_replace('_', ' ', …))`), het tegoedblok op het dashboard "Analyses", "Opslag" en "AI-chat". Ook de tekst verschilt: "7 van 10 resterend" tegenover "7 resterend". De app gebruikt de Nederlandse labels en de langere tekst.
+    - (c) **Een extra gebruiker stoppen** heeft geen rate limit, en een al gestopte kan opnieuw gestopt worden: de website meldt dan weer "opgezegd", of probeert het Mollie-abonnement nog eens te stoppen (dat waarschijnlijk al gestopt is) en meldt dan "kon niet veilig worden opgezegd". De app toont "Opzeggen" alleen als de verlenging nog loopt.
+    - (d) Op **iOS en Android** staan nog meldingen van de server die naar upgraden verwijzen, zonder knop: bijv. "Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren." en de `upgrade_message` bij een exportformaat. Of Apple en Google dat als verwijzing naar kopen buiten de app zien, weet ik niet zeker. Wil je dat de app die teksten daar vervangt door een neutrale melding (bijv. "Dit zit niet in je abonnement")?
+
+      **Besluit (22-12-2026):** ja, alleen op iOS en Android; de browser, Tauri en de website blijven gelijk. Aangevuld op 22-12-2026: de melding moet wel laten merken dat een groter abonnement helpt ("je limiet is bereikt, upgrade om verder te gaan, of zoiets"). Op iOS en Android staat er dus wat er bereikt is plus een zin over een groter abonnement, zonder knop, link of oproep "Upgrade …" (regels van Apple en Google, open vraag 2). De app vervangt de tekst zelf met `purchaseNoticeText()`, `purchaseErrorText()` en `withPlanHint()` naast `canShowPurchaseOptions()` in `src/native/purchaseLinks.ts`. De herkenning gaat altijd op foutcode of op de vlag `available`, nooit op tekst: de API geeft daarvoor nu ook bij een mislukte analyse `error_code` mee (plugin f5cd448, zie functie 5).
+
+      | Scherm | Wanneer (herkenning) | Tekst van de server (browser, Tauri) | Op iOS en Android |
+      |---|---|---|---|
+      | Contract (detail): opnieuw analyseren; Contract uploaden | `hw_contract_analysis_limit` | Je analyselimiet voor deze maand is bereikt. Upgrade je abonnement om verder te analyseren. | Je analyselimiet voor deze maand is bereikt. Met een groter abonnement kun je meer contracten analyseren. |
+      | Contract (detail): mislukte analyse, in de melding na het volgen en in het analyseblok | `error_code` = `analysis_limit_reached` | idem (gezet door `analysis-runner.php`) | idem |
+      | Contract (detail): opnieuw analyseren kan niet | `can_reanalyse: false` (vaste tekst in de app) | Je analyselimiet voor deze maand is bereikt. + knop | Je analyselimiet voor deze maand is bereikt. Met een groter abonnement kun je meer contracten analyseren. |
+      | Contracten (lijst) | `limit_notice` niet leeg | Je hebt je analyselimiet voor deze maand al bereikt. (of: Je hebt je opslaglimiet voor contractanalyses al bereikt.) + knop | dezelfde tekst + "Met een groter abonnement kun je meer contracten analyseren." |
+      | Contract uploaden | `hw_contract_storage_limit` | Je opslaglimiet voor contractanalyses is bereikt. + knop | Je opslaglimiet voor contractanalyses is bereikt. Met een groter abonnement kun je meer analyses bewaren. |
+      | Assistent (chat) | `hw_chat_monthly_limit_reached` | Je AI-chatlimiet voor deze maand is bereikt. Upgrade je abonnement voor meer berichten. | Je AI-chatlimiet voor deze maand is bereikt. Met een groter abonnement kun je meer berichten sturen. |
+      | Assistent (chat) | `hw_chat_subscription_required`, `hw_chat_support_subscription_required` | Beschikbaar vanaf Basic + knop | Dit zit niet in je huidige abonnement, wel in een groter abonnement. |
+      | Financiële invoer | `hw_financial_feature_required` | Beschikbaar vanaf Basic + knop | Dit zit niet in je huidige abonnement, wel in een groter abonnement. |
+      | Export: vergrendeld formaat | `available: false` (`upgrade_message`) | Beschikbaar vanaf Plus / Pro + knop | Dit formaat zit niet in je huidige abonnement, wel in een groter abonnement. |
+      | Export: downloaden, delen of mailen | `hw_export_feature_required` | Beschikbaar vanaf Basic / Plus / Pro + knop | Dit formaat zit niet in je huidige abonnement, wel in een groter abonnement. |
+
+      De knop "Bekijk abonnementen" staat op iOS en Android nergens (besluit open vraag 2). De meldingen noemen geen pakketnaam en niet de website; "Beschikbaar vanaf …" valt er ook onder, want dat noemt een hoger pakket. Of Apple en Google ook deze informatieve zin goedkeuren, vóór publicatie nakijken in de review-richtlijnen (Apple 3.1.1/3.1.3, het Payments-beleid van Google).
+
+      Niet vervangen: "Weekkosten invoeren kan met een abonnement met volledige financiële invoer." (Financiële invoer; zegt al dat een ander abonnement het kan), 🔒 "(niet in je abonnement)" en "PDF zit niet in je abonnement." (Export), en op Mijn abonnement "Je hebt 80% of meer van deze pakketlimiet gebruikt." en de meldingen bij een extra gebruiker stoppen. Mijn abonnement, Abonnement opzeggen en Account verwijderen tonen op iOS en Android geen "Wijzigen", "Upgrade abonnement" of "Bijkopen"; `/abonnement/pakketten` stuurt daar terug naar `/abonnement`. De meldingen "Bijkopen is alleen beschikbaar met een actief betaald abonnement. Upgrade eerst je pakket." en "Met Free kun je geen capaciteit bijkopen. Kies Basic, Plus of Pro om verder te gaan." komen in de app alleen op `/abonnement/pakketten` (browser en Tauri) of helemaal niet.
+
+      Opgemerkt (niet aangepast): in de browser en Tauri staat bij `hw_chat_monthly_limit_reached` geen knop "Bekijk abonnementen", terwijl de tekst wel "Upgrade je abonnement" zegt (de knop staat alleen bij de twee `…_subscription_required`-codes). Zo was het al vóór deze stap.
+    - (e) De pakketkaarten op de website tonen alleen de **eerste zeven functies**. Bij Pro (19 functies) vallen o.a. Excel- en JSON-export, prioriteit support en bulk-upload weg, terwijl dat juist de verschillen met Plus zijn. De app doet hetzelfde.

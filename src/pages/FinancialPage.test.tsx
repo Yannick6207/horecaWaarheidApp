@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { financialApi, type FinancialOverview, type FinancialPreview } from '../api/financial'
 import { ApiError } from '../api/http'
 import { openExternal } from '../native/openExternal'
+import { getPlatform } from '../platform'
 import { FinancialPage, PREVIEW_DEBOUNCE_MS } from './FinancialPage'
 
 vi.mock('../api/financial', async (importOriginal) => {
@@ -17,6 +18,10 @@ vi.mock('../api/financial', async (importOriginal) => {
 vi.mock('../native/openExternal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../native/openExternal')>()),
   openExternal: vi.fn(),
+}))
+vi.mock('../platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../platform')>()),
+  getPlatform: vi.fn(() => 'web'),
 }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -157,6 +162,7 @@ beforeEach(() => {
   api.preview.mockReset().mockResolvedValue(preview())
   api.save.mockReset()
   vi.mocked(openExternal).mockReset().mockResolvedValue(undefined)
+  vi.mocked(getPlatform).mockReturnValue('web')
 })
 
 afterEach(() => {
@@ -201,6 +207,15 @@ describe('FinancialPage', () => {
 
     await click(button('Bekijk abonnementen op de website'))
     expect(openExternal).toHaveBeenCalledWith('https://horecawaarheid.nl/abonnementen/')
+  })
+
+  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: zonder weekinvoer de vaste tekst zonder knop', async (platform) => {
+    vi.mocked(getPlatform).mockReturnValue(platform)
+    api.overview.mockResolvedValueOnce(overview({ can_use_weekly: false }))
+    await mount()
+
+    expect(text()).toContain('Weekkosten invoeren kan met een abonnement met volledige financiële invoer.')
+    expect(text()).not.toContain('Bekijk abonnementen')
   })
 
   it('toont eerdere dag- en weekregistraties', async () => {
@@ -328,7 +343,7 @@ describe('FinancialPage', () => {
     api.overview.mockResolvedValue(overview())
     api.save
       .mockRejectedValueOnce(new ApiError(400, 'hw_financial_invalid', 'Controleer de gemarkeerde velden.', { fields: { omzet: 'Vul omzet in.' } }))
-      .mockRejectedValueOnce(new ApiError(403, 'hw_financial_feature_required', 'Upgrade je abonnement.'))
+      .mockRejectedValueOnce(new ApiError(403, 'hw_financial_feature_required', 'Beschikbaar vanaf Basic'))
     await mount()
 
     await submit()
@@ -338,8 +353,22 @@ describe('FinancialPage', () => {
     await click(button('Weekkosten'))
     await type('inkoopkosten', '10')
     await submit()
-    expect(text()).toContain('Upgrade je abonnement.')
+    expect(text()).toContain('Beschikbaar vanaf Basic')
     await click(button('Bekijk abonnementen op de website'))
     expect(openExternal).toHaveBeenCalledWith('https://horecawaarheid.nl/abonnementen/')
+  })
+
+  it.each(['capacitor-ios', 'capacitor-android'] as const)('%s: 403 geeft een melding over een groter abonnement, zonder knop (open vraag 16d)', async (platform) => {
+    vi.mocked(getPlatform).mockReturnValue(platform)
+    api.overview.mockResolvedValue(overview())
+    api.save.mockRejectedValueOnce(new ApiError(403, 'hw_financial_feature_required', 'Beschikbaar vanaf Basic'))
+    await mount()
+
+    await click(button('Weekkosten'))
+    await type('inkoopkosten', '10')
+    await submit()
+    const alert = container.querySelector('[role="alert"]')!
+    expect(alert.textContent).toBe('Dit zit niet in je huidige abonnement, wel in een groter abonnement.')
+    expect(alert.querySelector('button')).toBeNull()
   })
 })

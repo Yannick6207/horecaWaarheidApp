@@ -78,6 +78,8 @@ export interface ChecklistItem {
 export interface ContractAnalysis {
   status: AnalysisStatus
   error: string
+  /** Foutcode bij een mislukte analyse (bijv. analysis_limit_reached); leeg of afwezig zonder fout. */
+  error_code?: string
   score: number | null
   risk: string
   risk_key: RiskKey
@@ -108,6 +110,8 @@ export interface ContractStatus {
   contract_id: number
   status: AnalysisStatus
   error: string
+  /** Foutcode bij een mislukte analyse (bijv. analysis_limit_reached); leeg of afwezig zonder fout. */
+  error_code?: string
   analyzed_at: string | null
 }
 

@@ -11,8 +11,8 @@ import {
 import { isApiError } from '../api/http'
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import { formatChatTime } from '../lib/format'
-import { sitePage } from '../config'
-import { openExternal } from '../native/openExternal'
+import { UpgradeLink } from '../components/UpgradeLink'
+import { purchaseErrorText } from '../native/purchaseLinks'
 
 /** Zelfde welkomsttekst als de chat op de website (hw_ai_chat_welcome_message). */
 export const WELCOME_MESSAGE = 'Hallo! Ik ben de HorecaWaarheid Assistent. Waar kan ik je vandaag mee helpen?'
@@ -92,7 +92,7 @@ export function ChatPage() {
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
         if (isApiError(err) && err.status === 401) return // AuthContext stuurt naar /login
-        setPhase({ kind: 'error', message: isApiError(err) ? err.message : 'De chat kon niet geladen worden.' })
+        setPhase({ kind: 'error', message: isApiError(err) ? purchaseErrorText(err.code, err.message) : 'De chat kon niet geladen worden.' })
       })
 
     return () => controller.abort()
@@ -167,9 +167,9 @@ export function ChatPage() {
         if (isApiError(err) && err.status === 401) return
         setMessages((current) => current.map((m) => (m.key === key ? { ...m, state: 'failed' } : m)))
         if (isApiError(err) && UPGRADE_CODES.has(err.code)) {
-          setNotice({ tone: 'error', text: err.message, upgrade: true })
+          setNotice({ tone: 'error', text: purchaseErrorText(err.code, err.message), upgrade: true })
         } else {
-          setNotice({ tone: 'error', text: isApiError(err) ? err.message : 'Je bericht kon niet worden verstuurd.' })
+          setNotice({ tone: 'error', text: isApiError(err) ? purchaseErrorText(err.code, err.message) : 'Je bericht kon niet worden verstuurd.' })
         }
       } finally {
         sendingRef.current = false
@@ -337,9 +337,7 @@ export function ChatPage() {
             <div className={`alert ${notice.tone === 'error' ? 'alert-error' : 'alert-info'} chat-notice`} role={notice.tone === 'error' ? 'alert' : 'status'}>
               <p>{notice.text}</p>
               {notice.upgrade && (
-                <button className="button button-link" type="button" onClick={() => void openExternal(sitePage('abonnementen'))}>
-                  Bekijk abonnementen op de website
-                </button>
+                <UpgradeLink />
               )}
             </div>
           )}
