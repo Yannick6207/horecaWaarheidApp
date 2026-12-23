@@ -127,6 +127,14 @@ async function submit(form: HTMLFormElement) {
 
 const formWith = (id: string) => byId(id).closest('form')!
 
+/** Wacht tot de lijst de gewijzigde periode oppakt (na de pauze van 400 ms). */
+async function waitForPeriod() {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 450))
+  })
+  await flush()
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 11, 23, 12, 0, 0))
@@ -222,17 +230,19 @@ describe('PosConnectionPage', () => {
     expect(container.querySelector('.pos-import-result')?.textContent).toBe('2 dagen opgehaald.')
   })
 
-  it('periode: ongeldig blokkeert beide knoppen, langer dan 31 dagen alleen het ophalen; vandaag geeft een waarschuwing; 429 toont de wachttijd', async () => {
+  it('periode: ongeldig laadt niets en blokkeert ophalen, langer dan 31 dagen alleen het ophalen; vandaag geeft een waarschuwing; 429 toont de wachttijd', async () => {
     api.connections.mockResolvedValueOnce(overview())
     await mount()
+    expect(() => button('Tonen')).toThrow() // de lijst volgt de periode, zonder knop
+    const revenueCalls = api.revenue.mock.calls.length
 
     await type(byId('pos-period-from'), '2026-01-01')
-    expect(button('Tonen').disabled).toBe(true)
+    await waitForPeriod()
+    expect(api.revenue.mock.calls.length).toBe(revenueCalls)
     expect(button('Omzet ophalen').disabled).toBe(true)
     expect(text()).toContain('Kies een periode van 1 tot 92 dagen, niet in de toekomst.')
 
     await type(byId('pos-period-from'), '2026-11-01')
-    expect(button('Tonen').disabled).toBe(false)
     expect(button('Omzet ophalen').disabled).toBe(true)
     expect(text()).toContain('Ophalen kan voor hoogstens 31 dagen tegelijk.')
     expect(text()).not.toContain('Vandaag is nog niet voorbij')
@@ -252,9 +262,11 @@ describe('PosConnectionPage', () => {
     expect(api.revenue).toHaveBeenLastCalledWith(5, { from: '2026-12-22', to: '2026-12-23' }, expect.any(AbortSignal))
     expect(text()).toContain('22 december 2026 t/m 23 december 2026')
 
-    // Tonen wist de foutmelding.
-    await submit(formWith('pos-period-from'))
+    // Een andere periode kiezen wist de foutmelding.
+    await type(byId('pos-period-from'), '2026-12-21')
+    await waitForPeriod()
     expect(container.querySelector('.pos-import-result')).toBeNull()
+    expect(api.revenue).toHaveBeenLastCalledWith(5, { from: '2026-12-21', to: '2026-12-23' }, expect.any(AbortSignal))
   })
 
   it('bewerken: alleen label en locatie, of ook nieuwe inloggegevens (lege sleutel = huidige houden)', async () => {
@@ -289,7 +301,7 @@ describe('PosConnectionPage', () => {
     expect(() => button('Verbinding testen')).toThrow()
     expect(text()).toContain('Deze koppeling staat uit.')
     expect(() => button('Omzet ophalen')).toThrow()
-    expect(button('Tonen').disabled).toBe(false)
+    expect(byId('pos-period-from')).not.toBeNull()
     act(() => root.unmount())
     container.remove()
 
@@ -299,8 +311,11 @@ describe('PosConnectionPage', () => {
     expect(() => button('Bewerken')).toThrow()
     expect(text()).not.toContain('Omzet ophalen')
     expect(text()).not.toContain('Deze koppeling staat uit.')
-    expect(button('Tonen').disabled).toBe(false)
+    expect(container.querySelector('.button-row button.button-primary')).toBeNull()
     expect(text()).toContain('Nog geen omzet opgehaald in deze periode.')
+    await type(byId('pos-period-from'), '2026-12-01')
+    await waitForPeriod()
+    expect(api.revenue).toHaveBeenLastCalledWith(5, { from: '2026-12-01', to: '2026-12-22' }, expect.any(AbortSignal))
   })
 
   it('melding uit de navigate-state: getoond en daarna uit de state gewist (verversen toont hem niet opnieuw)', async () => {
@@ -327,14 +342,24 @@ describe('PosConnectionPage', () => {
     expect(container.querySelector('a.back-link')?.getAttribute('href')).toBe('/kassa')
   })
 
-  it('andere periode tonen (tot 92 dagen) zonder op te halen', async () => {
+  it('andere periode (tot 92 dagen): de lijst volgt na een korte pauze, zonder op te halen; Enter toont meteen', async () => {
     api.connections.mockResolvedValueOnce(overview())
     await mount()
+    expect(api.revenue).toHaveBeenCalledTimes(1)
+
     await type(byId('pos-period-from'), '2026-10-01')
     await type(byId('pos-period-to'), '2026-11-30')
-    await submit(formWith('pos-period-from'))
+    expect(api.revenue).toHaveBeenCalledTimes(1) // nog in de pauze
+    await waitForPeriod()
+    expect(api.revenue).toHaveBeenCalledTimes(2) // één verzoek voor beide wijzigingen
     expect(api.revenue).toHaveBeenLastCalledWith(5, { from: '2026-10-01', to: '2026-11-30' }, expect.any(AbortSignal))
     expect(api.importRevenue).not.toHaveBeenCalled()
     expect(text()).toContain('1 oktober 2026 t/m 30 november 2026')
+
+    await type(byId('pos-period-to'), '2026-11-15')
+    await submit(formWith('pos-period-from'))
+    expect(api.revenue).toHaveBeenLastCalledWith(5, { from: '2026-10-01', to: '2026-11-15' }, expect.any(AbortSignal))
+    await waitForPeriod()
+    expect(api.revenue).toHaveBeenCalledTimes(3) // de pauze laadt niet nog een keer
   })
 })

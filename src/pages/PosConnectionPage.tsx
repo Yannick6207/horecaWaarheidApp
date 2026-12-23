@@ -18,6 +18,8 @@ type RevenueLoad = { kind: 'loading' } | { kind: 'error'; message: string } | { 
 /** Maximaal aantal dagen per handmatige import en per omzetoverzicht (zoals de server). */
 const MAX_IMPORT_DAYS = 31
 const MAX_REVENUE_DAYS = 92
+/** Wachttijd na het wijzigen van een datum voordat de lijst de nieuwe periode laadt. */
+const PERIOD_DEBOUNCE_MS = 400
 
 const vatRate = (rate: number) => `${(rate / 100).toLocaleString('nl-NL')}%`
 
@@ -133,6 +135,20 @@ export function PosConnectionPage() {
 
     return () => controller.abort()
   }, [id, revenuePeriod, revenueKey])
+
+  // De lijst volgt de gekozen periode (zonder knop): na een korte pauze, zodat
+  // het intypen van een datum niet bij elke cijfer een verzoek geeft.
+  useEffect(() => {
+    if (revenuePeriod.from === periodFrom && revenuePeriod.to === periodTo) return
+    const days = periodDays(periodFrom, periodTo)
+    if (days === 0 || days > MAX_REVENUE_DAYS || periodTo > today) return
+    const timer = setTimeout(() => {
+      setImportResult(null)
+      setImportError(null)
+      setRevenuePeriod({ from: periodFrom, to: periodTo })
+    }, PERIOD_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [periodFrom, periodTo, today, revenuePeriod.from, revenuePeriod.to])
 
   useEffect(() => () => action.current?.abort(), [])
 
@@ -276,9 +292,10 @@ export function PosConnectionPage() {
   const importTooLong = !periodInvalid && days > MAX_IMPORT_DAYS
   const includesToday = !periodInvalid && periodTo === today
 
-  const showRevenue = (event: FormEvent) => {
+  // Enter in een datumveld: de periode meteen tonen (anders na de pauze).
+  const applyPeriod = (event: FormEvent) => {
     event.preventDefault()
-    if (periodInvalid) return
+    if (periodInvalid || (revenuePeriod.from === periodFrom && revenuePeriod.to === periodTo)) return
     setImportResult(null)
     setImportError(null)
     setRevenuePeriod({ from: periodFrom, to: periodTo })
@@ -420,11 +437,11 @@ export function PosConnectionPage() {
 
       <section className="card">
         <h2>Omzet</h2>
-        <form className="form" onSubmit={showRevenue} noValidate>
+        <form className="form" onSubmit={applyPeriod} noValidate>
           <p className="muted small">
             {usable && active
-              ? `Kies een periode en toon de opgehaalde omzet, of haal de omzet van die periode (hoogstens ${MAX_IMPORT_DAYS} dagen) opnieuw op bij de kassa. Dagen die je zelf hebt ingevoerd, blijven ongewijzigd.`
-              : 'Kies een periode om de opgehaalde omzet te tonen.'}
+              ? `Kies een periode: de opgehaalde omzet staat eronder. Met Omzet ophalen haal je die periode (hoogstens ${MAX_IMPORT_DAYS} dagen) opnieuw op bij de kassa. Dagen die je zelf hebt ingevoerd, blijven ongewijzigd.`
+              : 'Kies een periode: de opgehaalde omzet staat eronder.'}
           </p>
           <div className="form-grid">
             <label className="field" htmlFor="pos-period-from">
@@ -439,16 +456,13 @@ export function PosConnectionPage() {
           {periodInvalid && <FieldError message={`Kies een periode van 1 tot ${MAX_REVENUE_DAYS} dagen, niet in de toekomst.`} />}
           {usable && active && importTooLong && <p className="muted small">Ophalen kan voor hoogstens {MAX_IMPORT_DAYS} dagen tegelijk. Kies een kortere periode om omzet op te halen.</p>}
           {usable && active && includesToday && <p className="muted small">Vandaag is nog niet voorbij: de omzet van vandaag is nog niet volledig.</p>}
-          <div className="button-row">
-            {usable && active && (
+          {usable && active && (
+            <div className="button-row">
               <button className="button button-primary" type="button" onClick={runImport} disabled={busy === 'import' || periodInvalid || importTooLong}>
                 {busy === 'import' ? 'Omzet ophalen…' : 'Omzet ophalen'}
               </button>
-            )}
-            <button className="button button-secondary" type="submit" disabled={periodInvalid}>
-              Tonen
-            </button>
-          </div>
+            </div>
+          )}
           {usable && !active && <p className="muted small">Deze koppeling staat uit. Zet hem aan in het overzicht om omzet op te halen.</p>}
         </form>
         {importResult && <ImportNotice result={importResult} />}
