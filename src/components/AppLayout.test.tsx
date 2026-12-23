@@ -1,12 +1,18 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MorePage } from '../pages/MorePage'
 import { AppLayout } from './AppLayout'
 import { isMorePath, MORE_ITEMS } from './navigation'
+import { resetPosAvailability } from './usePosAvailable'
 
 const auth = vi.hoisted(() => ({ user: null as unknown }))
+const pos = vi.hoisted(() => ({ providers: vi.fn() }))
+
+vi.mock('../api/pos', () => ({ posApi: { providers: pos.providers } }))
+
+const TEST_PROVIDER = { id: 'test', label: 'Testkassa', fields: [] }
 
 vi.mock('../auth/authContext', async () => {
   const { me } = await import('../test/helpers')
@@ -38,6 +44,12 @@ async function mount(path: string) {
 }
 
 const navItem = (label: string) => Array.from(container.querySelectorAll('.layout-nav li')).find((li) => li.textContent === label)!
+
+beforeEach(() => {
+  resetPosAvailability()
+  pos.providers.mockReset()
+  pos.providers.mockResolvedValue({ can_use: true, providers: [TEST_PROVIDER] })
+})
 
 afterEach(async () => {
   act(() => root.unmount())
@@ -101,5 +113,34 @@ describe('navigatie', () => {
     expect(navItem('Support')).toBeDefined()
     expect(Array.from(container.querySelectorAll('.more-list a')).map((a) => a.getAttribute('href'))).toContain('/notities')
     expect(isMorePath('/notities')).toBe(true)
+  })
+
+  it('Kassakoppeling ontbreekt in zijbalk en Meer zolang er geen kassa te koppelen is', async () => {
+    pos.providers.mockResolvedValue({ can_use: true, providers: [] })
+    await mount('/meer')
+
+    const labels = Array.from(container.querySelectorAll('.layout-nav li')).map((li) => li.textContent)
+    expect(labels).not.toContain('Kassakoppeling')
+    expect(labels).toContain('Abonnement')
+    expect(Array.from(container.querySelectorAll('.more-list a')).map((a) => a.getAttribute('href'))).toEqual(['/adviezen', '/rapporten', '/profiel', '/instellingen', '/abonnement'])
+    // Navigatie en Meer delen één verzoek.
+    expect(pos.providers).toHaveBeenCalledTimes(1)
+  })
+
+  it('Kassakoppeling ontbreekt als het ophalen van de kassa\'s mislukt, en wordt later opnieuw geprobeerd', async () => {
+    pos.providers.mockRejectedValueOnce(new Error('netwerk'))
+    await mount('/meer')
+    expect(Array.from(container.querySelectorAll('.more-list strong')).map((el) => el.textContent)).not.toContain('Kassakoppeling')
+
+    act(() => root.unmount())
+    container.remove()
+    await mount('/meer')
+    expect(Array.from(container.querySelectorAll('.more-list strong')).map((el) => el.textContent)).toContain('Kassakoppeling')
+    expect(pos.providers).toHaveBeenCalledTimes(2)
+  })
+
+  it('/kassa valt onder Meer, ook als het item verborgen is', () => {
+    expect(isMorePath('/kassa')).toBe(true)
+    expect(isMorePath('/kassa/3')).toBe(true)
   })
 })

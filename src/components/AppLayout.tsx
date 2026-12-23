@@ -4,6 +4,7 @@ import { useAuth } from '../auth/authContext'
 import logo from '../assets/logo.png'
 import { permissionsOf } from '../auth/permissions'
 import { isMorePath, MORE_PATH, navItemsFor, type NavItem } from './navigation'
+import { usePosAvailable } from './usePosAvailable'
 
 const itemClass = (item: NavItem) => (item.wideOnly ? 'nav-item-wide' : item.narrowOnly ? 'nav-item-narrow' : undefined)
 
@@ -29,7 +30,8 @@ export function AppLayout() {
   const name = user?.display_name
   // Op de telefoon staat "Meer" ook aan bij de schermen die eronder vallen.
   const moreActive = isMorePath(pathname)
-  const navItems = navItemsFor(permissionsOf(user))
+  const pos = usePosAvailable(user?.id)
+  const navItems = navItemsFor(permissionsOf(user), { pos })
 
   return (
     <div className="layout">

@@ -119,12 +119,15 @@ const icons = {
   ),
 }
 
+/** Kassakoppeling: alleen in de navigatie als er een kassa te koppelen is (NavOptions.pos). */
+export const POS_PATH = '/kassa'
+
 /** De schermen onder "Meer" op de telefoon (vanaf 900px in de zijbalk). Nieuwe functies komen hier bij. */
 export const MORE_ITEMS: MoreItem[] = [
   { to: '/adviezen', label: 'Adviezen', icon: icons.advice, wideOnly: true, description: 'Adviezen op basis van je cijfers' },
   { to: '/rapporten', label: 'Rapporten', icon: icons.reports, wideOnly: true, description: 'Trends, grafiek en exporteren' },
   { to: '/profiel', label: 'Bedrijfsprofiel', icon: icons.profile, wideOnly: true, description: 'Bedrijfsgegevens en KPI-richtlijnen' },
-  { to: '/kassa', label: 'Kassakoppeling', icon: icons.pos, wideOnly: true, description: 'Dagomzet automatisch uit je kassa' },
+  { to: POS_PATH, label: 'Kassakoppeling', icon: icons.pos, wideOnly: true, description: 'Dagomzet automatisch uit je kassa' },
   { to: '/instellingen', label: 'Instellingen', icon: icons.settings, wideOnly: true, description: 'Meldingen, beveiliging en export' },
   { to: '/abonnement', label: 'Abonnement', icon: icons.subscription, wideOnly: true, description: 'Status, verbruik, betalingen en facturen' },
 ]
@@ -144,25 +147,31 @@ export const NOTES_ITEM: MoreItem = {
 export const SUPPORT_ITEM: NavItem = { to: '/support', label: 'Support', icon: icons.support }
 const CHAT_ITEM: NavItem = { to: '/chat', label: 'Assistent', icon: icons.chat }
 
+export interface NavOptions {
+  /** Of er een kassa te koppelen is (usePosAvailable); anders geen "Kassakoppeling". */
+  pos: boolean
+}
+
 /** De schermen onder "Meer" voor deze gebruiker. */
-export function moreItemsFor(permissions: UserPermissions): MoreItem[] {
-  return permissions.notes ? [...MORE_ITEMS, NOTES_ITEM] : MORE_ITEMS
+export function moreItemsFor(permissions: UserPermissions, options: NavOptions): MoreItem[] {
+  const items = options.pos ? MORE_ITEMS : MORE_ITEMS.filter((item) => item.to !== POS_PATH)
+  return permissions.notes ? [...items, NOTES_ITEM] : items
 }
 
 /** De navigatie voor deze gebruiker: onderbalk op de telefoon, zijbalk vanaf 900px. */
-export function navItemsFor(permissions: UserPermissions): NavItem[] {
+export function navItemsFor(permissions: UserPermissions, options: NavOptions): NavItem[] {
   return [
     { to: '/dashboard', label: 'Dashboard', icon: icons.dashboard },
     { to: '/invoer', label: 'Invoer', icon: icons.financial },
     { to: '/contracten', label: 'Contracten', icon: icons.contracts },
-    ...moreItemsFor(permissions),
+    ...moreItemsFor(permissions, options),
     permissions.support ? SUPPORT_ITEM : CHAT_ITEM,
     { to: MORE_PATH, label: 'Meer', icon: icons.more, narrowOnly: true },
   ]
 }
 
 /** De navigatie van een klant. */
-export const NAV_ITEMS: NavItem[] = navItemsFor(NO_PERMISSIONS)
+export const NAV_ITEMS: NavItem[] = navItemsFor(NO_PERMISSIONS, { pos: false })
 
 /** Of "Meer" actief is: op /meer en op de schermen die eronder vallen. */
 export function isMorePath(pathname: string): boolean {

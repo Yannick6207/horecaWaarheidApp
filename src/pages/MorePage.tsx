@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { useAuth } from '../auth/authContext'
 import { permissionsOf } from '../auth/permissions'
 import { moreItemsFor } from '../components/navigation'
+import { usePosAvailable } from '../components/usePosAvailable'
 
 /**
  * "Meer" op de telefoon: de schermen die niet in de onderbalk passen. Vanaf
@@ -9,7 +10,8 @@ import { moreItemsFor } from '../components/navigation'
  */
 export function MorePage() {
   const { user } = useAuth()
-  const items = moreItemsFor(permissionsOf(user))
+  const pos = usePosAvailable(user?.id)
+  const items = moreItemsFor(permissionsOf(user), { pos })
 
   return (
     <main className="content">
