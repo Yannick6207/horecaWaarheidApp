@@ -198,13 +198,18 @@ export interface Plan {
   target: string
   /** "Meest gekozen". */
   popular: boolean
-  /** De eerste zeven functies, zoals de kaart op de website. */
+  /** Alle functies van het pakket (open vraag 16e). */
   features: FilterOption[]
+  /** Hoeveel functies de kaart toont voordat "+N meer" de rest uitklapt (7, zoals de website). */
+  features_visible: number
   limits: { monthly_analyses: number; stored_analyses: number; monthly_ai_chat: number; users: number }
   /** Bijv. "Analyses: 100 p/m". */
   limit_labels: string[]
   current: boolean
 }
+
+/** Standaard voor features_visible als de server die niet meestuurt (oudere plugin). */
+export const PLAN_FEATURES_VISIBLE = 7
 
 export interface PlansOverview {
   current_plan: string
@@ -361,7 +366,12 @@ export const subscriptionApi = {
   /** GET /subscription/plans */
   async plans(signal?: AbortSignal): Promise<PlansOverview> {
     const data = await apiRequest<PlansOverview>('/subscription/plans', { signal })
-    const plans = list<Plan>(data.plans).map((plan) => ({ ...plan, features: list<FilterOption>(plan.features), limit_labels: list<string>(plan.limit_labels) }))
+    const plans = list<Plan>(data.plans).map((plan) => ({
+      ...plan,
+      features: list<FilterOption>(plan.features),
+      features_visible: Number.isInteger(plan.features_visible) && plan.features_visible > 0 ? plan.features_visible : PLAN_FEATURES_VISIBLE,
+      limit_labels: list<string>(plan.limit_labels),
+    }))
     return { current_plan: text(data.current_plan), plans, manage_url: text(data.manage_url) }
   },
 
