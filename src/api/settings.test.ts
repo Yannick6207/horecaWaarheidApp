@@ -28,6 +28,7 @@ describe('instellingen-API', () => {
     const fetchMock = mockFetch()
     fetchMock.mockResolvedValueOnce(
       json(200, {
+        // Een oudere server stuurt nog contracts/advice/frequency mee: die laat de app vallen.
         notifications: { kpi: true, contracts: true, advice: false, frequency: 'weekly' },
         security: { login_email: true, two_factor: false, session_timeout: '120', last_login_mail: { status: 'sent', label: 'Verzonden', time: null, time_label: '', hint: '' } },
       }),
@@ -41,7 +42,7 @@ describe('instellingen-API', () => {
     expect(auth(call)).toBe('Bearer hwa_old')
     expect(headers(call)['X-WP-Nonce']).toBeUndefined()
     expect(call[1]?.credentials).toBe('omit')
-    expect(res.notifications?.frequency_options).toEqual([])
+    expect(res.notifications).toEqual({ kpi: true, last_kpi_mail: null })
     expect(res.notifications?.last_kpi_mail).toBeNull()
     expect(res.security?.session_timeout_options).toEqual([])
     expect(res.security?.last_two_factor_mail).toBeNull()
@@ -49,17 +50,17 @@ describe('instellingen-API', () => {
     expect(res.export).toBeNull()
   })
 
-  it('POST /settings/notifications met de keuzes als JSON', async () => {
+  it('POST /settings/notifications stuurt alleen kpi', async () => {
     const fetchMock = mockFetch()
     fetchMock.mockResolvedValueOnce(json(200, saved))
 
-    const res = await settingsApi.saveNotifications({ kpi: false, contracts: true, advice: true, frequency: 'daily' })
+    const res = await settingsApi.saveNotifications({ kpi: false, frequency: 'daily' } as Parameters<typeof settingsApi.saveNotifications>[0])
 
     const call = fetchMock.mock.calls[0]
     expect(url(call)).toBe(`${BASE}/settings/notifications`)
     expect(call[1]?.method).toBe('POST')
     expect(auth(call)).toBe('Bearer hwa_old')
-    expect(body(call)).toEqual({ kpi: false, contracts: true, advice: true, frequency: 'daily' })
+    expect(body(call)).toEqual({ kpi: false })
     expect(res.message).toBe('Opgeslagen.')
   })
 
@@ -89,9 +90,9 @@ describe('instellingen-API', () => {
   })
 
   it('400 bij een ongeldige waarde geeft een ApiError', async () => {
-    mockFetch().mockResolvedValueOnce(json(400, { code: 'rest_invalid_param', message: 'Ongeldige parameter(s): frequency', data: { status: 400 } }))
+    mockFetch().mockResolvedValueOnce(json(400, { code: 'rest_invalid_param', message: 'Ongeldige parameter(s): kpi', data: { status: 400 } }))
 
-    const err = (await settingsApi.saveNotifications({ kpi: true, contracts: true, advice: true, frequency: 'monthly' }).catch((e: unknown) => e)) as ApiError
+    const err = (await settingsApi.saveNotifications({ kpi: true }).catch((e: unknown) => e)) as ApiError
 
     expect(err).toBeInstanceOf(ApiError)
     expect(err.status).toBe(400)

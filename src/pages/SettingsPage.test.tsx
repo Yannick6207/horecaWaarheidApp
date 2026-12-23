@@ -18,20 +18,12 @@ const api = vi.mocked(settingsApi)
 const settings: SettingsOverview = {
   notifications: {
     kpi: true,
-    contracts: true,
-    advice: false,
-    frequency: 'weekly',
-    frequency_options: [
-      { key: 'direct', label: 'Direct' },
-      { key: 'daily', label: 'Dagelijks overzicht' },
-      { key: 'weekly', label: 'Wekelijks overzicht' },
-    ],
     last_kpi_mail: {
       status: 'skipped_frequency',
-      label: 'Overgeslagen door frequentie-instelling',
+      label: 'Overgeslagen door de oude frequentie-instelling',
       time: '2026-12-20T10:15:00+01:00',
       time_label: '20-12-2026 10:15',
-      hint: 'Zet de e-mail frequentie op Direct als je meteen een mail wilt ontvangen bij nieuwe KPI-waarschuwingen.',
+      hint: 'Nieuwe KPI-waarschuwingen worden weer direct gemaild.',
     },
   },
   security: {
@@ -148,10 +140,13 @@ describe('SettingsPage', () => {
     await flush()
 
     expect(field('meldingen', 'kpi').checked).toBe(true)
-    expect(field('meldingen', 'advice').checked).toBe(false)
-    expect(field('meldingen', 'frequency').value).toBe('weekly')
-    expect(norm(card('meldingen').textContent)).toContain('Laatste KPI-mailOvergeslagen door frequentie-instelling op 20-12-2026 10:15')
-    expect(card('meldingen').textContent).toContain('Zet de e-mail frequentie op Direct')
+    // Alleen de KPI-mail (open vraag 14b-d): geen contract- of adviesmeldingen en geen frequentie.
+    expect(card('meldingen').querySelectorAll('input, select')).toHaveLength(1)
+    expect(text()).not.toContain('Contractmeldingen')
+    expect(text()).not.toContain('Nieuwe adviezen')
+    expect(text()).not.toContain('frequentie ')
+    expect(norm(card('meldingen').textContent)).toContain('Laatste KPI-mailOvergeslagen door de oude frequentie-instelling op 20-12-2026 10:15')
+    expect(card('meldingen').textContent).toContain('Nieuwe KPI-waarschuwingen worden weer direct gemaild.')
 
     expect(field('beveiliging', 'login_email').checked).toBe(true)
     expect(field('beveiliging', 'two_factor').checked).toBe(false)
@@ -169,23 +164,21 @@ describe('SettingsPage', () => {
     expect(card('export').querySelector('a')?.getAttribute('href')).toBe('/rapporten/export')
   })
 
-  it('meldingen opslaan stuurt alle keuzes en toont de melding van de server', async () => {
+  it('meldingen opslaan stuurt de KPI-keuze en toont de melding van de server', async () => {
     api.get.mockResolvedValueOnce(settings)
     api.saveNotifications.mockResolvedValueOnce({
       ...settings,
-      notifications: { ...settings.notifications!, kpi: false, frequency: 'daily' },
+      notifications: { ...settings.notifications!, kpi: false },
       message: 'Meldingsvoorkeuren zijn opgeslagen.',
     })
     await mount()
 
     await click(field('meldingen', 'kpi'))
-    await choose(field('meldingen', 'frequency'), 'daily')
     await submit('meldingen')
 
-    expect(api.saveNotifications).toHaveBeenCalledWith({ kpi: false, contracts: true, advice: false, frequency: 'daily' }, expect.any(AbortSignal))
+    expect(api.saveNotifications).toHaveBeenCalledWith({ kpi: false }, expect.any(AbortSignal))
     expect(card('meldingen').querySelector('[role="status"]')?.textContent).toBe('Meldingsvoorkeuren zijn opgeslagen.')
     expect(field('meldingen', 'kpi').checked).toBe(false)
-    expect(field('meldingen', 'frequency').value).toBe('daily')
   })
 
   it('beveiliging opslaan zonder sessietime-out; een ander blok houdt zijn wijzigingen', async () => {
