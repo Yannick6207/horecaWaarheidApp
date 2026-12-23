@@ -77,12 +77,28 @@ export type ApiErrorCode =
 // Gebruiker en abonnement
 // ---------------------------------------------------------------------------
 
+/** hw_api_user_role(): admin = beheerder, staff = medewerker (hw_medewerker). */
+export type UserRole = 'admin' | 'staff' | 'customer'
+
+/** hw_api_user_permissions(): welke extra schermen de app toont. De server controleert zelf ook. */
+export interface UserPermissions {
+  /** Supportpaneel (/support/*) in plaats van de assistent, zoals op de website. */
+  support: boolean
+  /** Tab Klanten in het supportpaneel. */
+  support_customers: boolean
+  /** Backoffice-notities, alleen beheerders. */
+  notes: boolean
+}
+
 /** hw_api_user_payload() */
 export interface ApiUser {
   id: number
   email: string
   display_name: string
   two_factor_enabled: boolean
+  /** Ontbreekt bij een oudere server: dan geldt customer. */
+  role?: UserRole
+  permissions?: UserPermissions
 }
 
 export interface UsageCounter {

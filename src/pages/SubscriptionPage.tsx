@@ -13,6 +13,7 @@ import {
   type StatusTone,
   type SubscriptionDetails,
   type UsageItem,
+  isRoleAccess,
 } from '../api/subscription'
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import { canShowPurchaseOptions } from '../native/purchaseLinks'
@@ -104,7 +105,7 @@ export function SubscriptionPage() {
         </p>
       )}
       <DetailsCard subscription={data} />
-      <AddonsCard />
+      {!isRoleAccess(data) && <AddonsCard />}
       <PaymentsCard />
       <InvoicesCard />
     </main>
@@ -112,9 +113,11 @@ export function SubscriptionPage() {
 }
 
 function DetailsCard({ subscription: s }: { subscription: SubscriptionDetails }) {
-  const purchase = canShowPurchaseOptions()
+  const roleAccess = isRoleAccess(s)
+  const purchase = canShowPurchaseOptions() && !roleAccess
   const rows: Array<[string, string]> = [
     ['Huidig abonnement', s.plan_label || s.name || s.plan],
+    ...(roleAccess ? ([['Toegang', s.source_label]] as Array<[string, string]>) : []),
     ['Status', s.status_label],
     ['Prijs per maand', s.amount_label],
     ['Gekozen abonnementsperiode', s.period_label],
@@ -137,6 +140,9 @@ function DetailsCard({ subscription: s }: { subscription: SubscriptionDetails })
           </div>
         ))}
       </dl>
+      {roleAccess && (
+        <p className="alert alert-info">Je hebt toegang via je rol bij Horecawaarheid. Je betaalt hier niets voor.</p>
+      )}
 
       {s.usage.length > 0 && (
         <>

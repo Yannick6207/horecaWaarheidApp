@@ -1,11 +1,16 @@
 import { Link } from 'react-router'
-import { MORE_ITEMS } from '../components/navigation'
+import { useAuth } from '../auth/authContext'
+import { permissionsOf } from '../auth/permissions'
+import { moreItemsFor } from '../components/navigation'
 
 /**
  * "Meer" op de telefoon: de schermen die niet in de onderbalk passen. Vanaf
  * 900px staan ze in de zijbalk; daar is dit scherm niet nodig, maar het werkt wel.
  */
 export function MorePage() {
+  const { user } = useAuth()
+  const items = moreItemsFor(permissionsOf(user))
+
   return (
     <main className="content">
       <div className="page-header">
@@ -13,7 +18,7 @@ export function MorePage() {
       </div>
       <nav className="card more-list" aria-label="Meer">
         <ul>
-          {MORE_ITEMS.map((item) => (
+          {items.map((item) => (
             <li key={item.to}>
               <Link to={item.to}>
                 {item.icon}
