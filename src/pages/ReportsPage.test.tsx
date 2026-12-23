@@ -54,11 +54,11 @@ const month: ReportsOverview = {
     row('2026-12', 'december 2026', 7000, 1400, 20, 'Sterk'),
     row('2026-11', 'november 2026', 6000, 800, 13.3, 'Gezond'),
     row('2026-10', 'oktober 2026', 5000, 700, 14, 'Gezond'),
-    row('2026-09', 'september 2026', 0, 0, null, 'Risico', false),
+    row('2026-09', 'september 2026', 0, 0, null, 'Geen invoer', false),
   ],
   insights: [
-    { key: 'trend', tone: 'green', label: 'positief signaal', title: 'Omzet stijgt met +16,7%', text: 'Laatste periode: € 7.000.', details: 'Vergeleken met de vorige periode.', confidence: 92 },
-    { key: 'cost', tone: 'orange', label: 'risico', title: 'Kosten lopen op', text: 'Kostenmutatie t.o.v. vorige periode: +7,7%.', details: 'Kosten stijgen.', confidence: 78 },
+    { key: 'trend', tone: 'green', label: 'positief signaal', title: 'Omzet stijgt met +16,7%', text: 'Laatste periode: € 7.000.', details: 'Vergeleken met de vorige periode.' },
+    { key: 'cost', tone: 'orange', label: 'risico', title: 'Kosten lopen op', text: 'Kostenmutatie t.o.v. vorige periode: +7,7%.', details: 'Kosten stijgen.' },
   ],
   generated_at: '2026-12-22T12:49:46+01:00',
   generated_at_label: '22 december 2026 12:49',
@@ -68,7 +68,7 @@ const emptyMonth: ReportsOverview = {
   ...month,
   has_data: false,
   comparison: { label: 'eerdere periode met invoer', has_previous_data: false },
-  rows: [row('2026-12', 'december 2026', 0, 0, null, 'Geen data', false)],
+  rows: [row('2026-12', 'december 2026', 0, 0, null, 'Geen invoer', false)],
 }
 
 let container: HTMLDivElement
