@@ -64,7 +64,7 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 | 24 | Login, 2FA, uitloggen, registreren | formulier-post | **Ja**: `/auth/*`, `/me` |
 | — | Rol en rechten | — | **Ja** (stap 13): `role` en `permissions` in `/me` en in de loginrespons |
 | — | Supportpaneel `/support/*` | REST, alleen beheerders en medewerkers | **Ja** (stap 14): Bearer op de bestaande routes; schermen `/support`, `/support/tickets/:id`, `/support/klanten/:id` |
-| — | Backoffice/notities | `admin_post_*`, alleen `manage_options` | **In aanbouw** (stap 15): zie open vraag 3 |
+| — | Backoffice/notities | `admin_post_*`, alleen `manage_options` | **Ja** (stap 15, plugin 838944b): `GET /backoffice`, `POST /backoffice/tasks(/{id}(/status\|/delete))`, `POST /backoffice/notes(/{id}(/delete))`; scherm `/notities` |
 
 ---
 
@@ -472,7 +472,7 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
    - **Stap 13, rol (klaar; plugin bafe6f8):** `/me` geeft `role` (`admin` = `manage_options`, `staff` = `hw_view_support`, anders `customer`) en `permissions` (`support`, `support_customers`, `notes`). De app toont daarop de navigatie; de server controleert elk endpoint zelf. Op `/abonnement` zien beheerder en medewerker "Toegang: Beheerderstoegang/Medewerkerstoegang", zonder "Wijzigen" en zonder Extra capaciteit (de website blokkeert afrekenen voor hen ook).
    - **Contracten:** een beheerder ziet in de app alleen de eigen contracten (besluit 23-12-2026), anders dan de contractlijst op de website.
    - **Stap 14, supportpaneel (klaar):** voor wie `permissions.support` heeft, staat "Support" op de plek van "Assistent" (net als de chatknop op de website) en `/chat` stuurt door naar `/support`. Scherm `/support`: eigen status, team, tellers, tickets met de filters van de website en (met `support_customers`) klanten zoeken. `/support/tickets/:id`: gesprek, Beantwoorden (oppakken), antwoorden en Afronden (alleen de toegewezen medewerker), interne notitie, klant, technische status (alleen beheerder) en activiteitenhistorie. Bedrijfsverificaties rondt de app niet af: het bewijs is een cookie-download op de website. Polling elke 15 s, geen pushmeldingen.
-   - **Stap 15, notities (beheerder):** zie de bouwvolgorde.
+   - **Stap 15, notities (klaar; plugin 838944b):** alleen met `permissions.notes` (beheerder), onder Meer. Scherm `/notities`: week vorige/volgende, tellers, filters (status, prioriteit, categorie, sortering), taken per Deze week / Later gepland / Afgerond met Afronden, Bezig, Heropenen, Bewerken en Verwijderen (met bevestiging), en notities toevoegen, bewerken en verwijderen. Opslaan via dezelfde functies als de website (`hw_backoffice_save_task_values()` enz.); de pagina Notities is byte-gelijk gebleven. Niet overgenomen: de "Snelle checklist" en "Gerelateerde taken" uit de zijbalk van het websiteformulier (alleen weergave).
 4. **Liveberekening bij financiële invoer.** Mijn voorstel is `POST /financial/preview` (server rekent, de app debouncet), zodat er geen derde kopie van de formules komt. Het nadeel is dat dit offline niet werkt. Akkoord?
 5. **Sessietime-out (beveiliging).** Die instelling geldt nu voor de websitesessie. Moet die in de app ook de levensduur van de tokens beperken, of tonen we hem in de app alleen als website-instelling?
 

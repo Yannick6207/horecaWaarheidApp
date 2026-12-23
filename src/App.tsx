@@ -18,6 +18,7 @@ import { ExportPage } from './pages/ExportPage'
 import { FinancialPage } from './pages/FinancialPage'
 import { LoginPage } from './pages/LoginPage'
 import { MorePage } from './pages/MorePage'
+import { NotesPage } from './pages/NotesPage'
 import { PlansPage } from './pages/PlansPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { RegisterPage } from './pages/RegisterPage'
@@ -67,6 +68,9 @@ export default function App() {
           <Route element={<RequirePermission permission="support" />}>
             <Route path="/support" element={<SupportPage />} />
             <Route path="/support/tickets/:id" element={<SupportTicketPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="notes" />}>
+            <Route path="/notities" element={<NotesPage />} />
           </Route>
           <Route element={<RequirePermission permission="support_customers" />}>
             <Route path="/support/klanten/:id" element={<SupportCustomerPage />} />
