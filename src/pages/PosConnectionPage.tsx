@@ -83,6 +83,8 @@ export function PosConnectionPage() {
   const [periodTo, setPeriodTo] = useState(yesterday)
   const [revenuePeriod, setRevenuePeriod] = useState({ from: shiftDay(yesterday, -6), to: yesterday })
   const [importResult, setImportResult] = useState<PosImportResult | null>(null)
+  // Fout bij het ophalen: in de sectie Omzet zelf, niet bovenaan buiten beeld.
+  const [importError, setImportError] = useState<string | null>(null)
   const [revenue, setRevenue] = useState<RevenueLoad>({ kind: 'loading' })
   const [revenueKey, setRevenueKey] = useState(0)
 
@@ -278,6 +280,7 @@ export function PosConnectionPage() {
     event.preventDefault()
     if (periodInvalid) return
     setImportResult(null)
+    setImportError(null)
     setRevenuePeriod({ from: periodFrom, to: periodTo })
   }
 
@@ -286,6 +289,7 @@ export function PosConnectionPage() {
     const period = { from: periodFrom, to: periodTo }
     const controller = start('import')
     setImportResult(null)
+    setImportError(null)
     posApi
       .importRevenue(connection.id, period, controller.signal)
       .then((result) => {
@@ -295,7 +299,9 @@ export function PosConnectionPage() {
         setRevenuePeriod(period) // nieuw object: de lijst van deze periode wordt opnieuw geladen
       })
       .catch((err: unknown) => {
-        if (!controller.signal.aborted) showError(err, 'De omzet kon niet worden opgehaald.')
+        if (controller.signal.aborted) return
+        setImportError(posErrorText(err, 'De omzet kon niet worden opgehaald.'))
+        setRevenuePeriod(period) // toon wat er al is opgehaald voor deze periode
       })
       .finally(() => finish(controller))
   }
@@ -434,18 +440,23 @@ export function PosConnectionPage() {
           {usable && active && importTooLong && <p className="muted small">Ophalen kan voor hoogstens {MAX_IMPORT_DAYS} dagen tegelijk. Kies een kortere periode om omzet op te halen.</p>}
           {usable && active && includesToday && <p className="muted small">Vandaag is nog niet voorbij: de omzet van vandaag is nog niet volledig.</p>}
           <div className="button-row">
-            <button className="button button-secondary" type="submit" disabled={periodInvalid}>
-              Tonen
-            </button>
             {usable && active && (
               <button className="button button-primary" type="button" onClick={runImport} disabled={busy === 'import' || periodInvalid || importTooLong}>
                 {busy === 'import' ? 'Omzet ophalen…' : 'Omzet ophalen'}
               </button>
             )}
+            <button className="button button-secondary" type="submit" disabled={periodInvalid}>
+              Tonen
+            </button>
           </div>
           {usable && !active && <p className="muted small">Deze koppeling staat uit. Zet hem aan in het overzicht om omzet op te halen.</p>}
         </form>
         {importResult && <ImportNotice result={importResult} />}
+        {importError && (
+          <p className="alert alert-error pos-import-result" role="alert">
+            {importError}
+          </p>
+        )}
         <p className="muted small">
           {formatDay(revenuePeriod.from)} t/m {formatDay(revenuePeriod.to)}
         </p>

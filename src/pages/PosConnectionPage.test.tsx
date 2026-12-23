@@ -245,7 +245,16 @@ describe('PosConnectionPage', () => {
 
     api.importRevenue.mockRejectedValueOnce(new ApiError(429, 'hw_api_rate_limited', 'Even geduld.', { retryAfter: 61 }))
     await click(button('Omzet ophalen'))
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Dit kan eens per minuut per koppeling. Probeer het opnieuw over 1 minuut en 1 seconde.')
+    // De fout staat in de sectie Omzet (bij de knop), niet bovenaan de pagina.
+    expect(container.querySelector('.pos-import-result')?.textContent).toBe('Dit kan eens per minuut per koppeling. Probeer het opnieuw over 1 minuut en 1 seconde.')
+    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1)
+    // De lijst toont de gekozen periode met wat er al is opgehaald.
+    expect(api.revenue).toHaveBeenLastCalledWith(5, { from: '2026-12-22', to: '2026-12-23' }, expect.any(AbortSignal))
+    expect(text()).toContain('22 december 2026 t/m 23 december 2026')
+
+    // Tonen wist de foutmelding.
+    await submit(formWith('pos-period-from'))
+    expect(container.querySelector('.pos-import-result')).toBeNull()
   })
 
   it('bewerken: alleen label en locatie, of ook nieuwe inloggegevens (lege sleutel = huidige houden)', async () => {
