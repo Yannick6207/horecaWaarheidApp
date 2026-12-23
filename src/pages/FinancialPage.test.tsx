@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { financialApi, type FinancialOverview, type FinancialPreview } from '../api/financial'
 import { ApiError } from '../api/http'
+import { posApi } from '../api/pos'
+import { resetPosAvailability } from '../components/usePosAvailable'
 import { openExternal } from '../native/openExternal'
 import { getPlatform } from '../platform'
 import { FinancialPage, PREVIEW_DEBOUNCE_MS } from './FinancialPage'
@@ -14,6 +16,11 @@ vi.mock('../api/financial', async (importOriginal) => {
     ...original,
     financialApi: { overview: vi.fn(), preview: vi.fn(), save: vi.fn() },
   }
+})
+vi.mock('../api/pos', () => ({ posApi: { providers: vi.fn() } }))
+vi.mock('../auth/authContext', async () => {
+  const { me } = await import('../test/helpers')
+  return { useAuth: () => ({ user: me }) }
 })
 vi.mock('../native/openExternal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../native/openExternal')>()),
@@ -163,6 +170,8 @@ beforeEach(() => {
   api.save.mockReset()
   vi.mocked(openExternal).mockReset().mockResolvedValue(undefined)
   vi.mocked(getPlatform).mockReturnValue('web')
+  resetPosAvailability()
+  vi.mocked(posApi.providers).mockReset().mockResolvedValue({ can_use: true, providers: [] })
 })
 
 afterEach(() => {
@@ -185,6 +194,20 @@ describe('FinancialPage', () => {
     expect(container.querySelector('input[name="inkoopkosten"]')).toBeNull()
     expect(text()).toContain('Je hebt nog geen registraties.')
     expect(text()).toContain('Vul bedragen in')
+  })
+
+  it('knop Kassakoppeling naar /kassa, alleen als er een kassa te koppelen is', async () => {
+    api.overview.mockResolvedValue(overview())
+    await mount()
+    expect(container.querySelector('a[href="/kassa"]')).toBeNull()
+    act(() => root.unmount())
+    container.remove()
+
+    resetPosAvailability()
+    vi.mocked(posApi.providers).mockResolvedValue({ can_use: true, providers: [{ id: 'test_oauth', label: 'Testkassa (inloggen)', auth: 'oauth', fields: [] }] })
+    await mount()
+    const link = container.querySelector<HTMLAnchorElement>('.page-header a[href="/kassa"]')
+    expect(link?.textContent).toBe('Kassakoppeling')
   })
 
   it('foutstatus met opnieuw proberen', async () => {

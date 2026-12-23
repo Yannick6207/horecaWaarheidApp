@@ -14,7 +14,11 @@ import {
   type FinancialPreview,
   type WeekRegistration,
 } from '../api/financial'
+import { Link } from 'react-router'
 import { isApiError } from '../api/http'
+import { useAuth } from '../auth/authContext'
+import { POS_PATH } from '../components/navigation'
+import { usePosAvailable } from '../components/usePosAvailable'
 import { FieldError } from '../components/FieldError'
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import { formatDay, formatEuro, formatPercent } from '../lib/format'
@@ -65,6 +69,9 @@ function fieldsFor(mode: FinancialMode): readonly AmountField[] {
 }
 
 export function FinancialPage() {
+  const { user } = useAuth()
+  // Knop "Kassakoppeling" alleen als er een kassa te koppelen is (zoals vroeger het menu-item).
+  const posAvailable = usePosAvailable(user?.id)
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
   const [mode, setMode] = useState<FinancialMode>('daily')
@@ -212,6 +219,11 @@ export function FinancialPage() {
     <main className="content">
       <div className="page-header">
         <h1>Financiële invoer</h1>
+        {posAvailable && (
+          <Link className="button button-secondary" to={POS_PATH}>
+            Kassakoppeling
+          </Link>
+        )}
       </div>
 
       <section className="card">

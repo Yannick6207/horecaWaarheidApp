@@ -70,7 +70,7 @@ describe('navigatie', () => {
     const narrow = items.filter((li) => !li.classList.contains('nav-item-wide')).map((li) => li.textContent)
     const wide = items.filter((li) => !li.classList.contains('nav-item-narrow')).map((li) => li.textContent)
     expect(narrow).toEqual(['Dashboard', 'Invoer', 'Contracten', 'Assistent', 'Meer'])
-    expect(wide).toEqual(['Dashboard', 'Invoer', 'Contracten', 'Adviezen', 'Rapporten', 'Bedrijfsprofiel', 'Kassakoppeling', 'Instellingen', 'Abonnement', 'Assistent'])
+    expect(wide).toEqual(['Dashboard', 'Invoer', 'Contracten', 'Adviezen', 'Rapporten', 'Bedrijfsprofiel', 'Instellingen', 'Abonnement', 'Assistent'])
   })
 
   it('"Meer" staat aan op de schermen eronder, niet op het dashboard', async () => {
@@ -87,12 +87,12 @@ describe('navigatie', () => {
     expect(isMorePath('/instellingenx')).toBe(false)
   })
 
-  it('het scherm Meer linkt naar adviezen, rapporten, profiel, kassakoppeling, instellingen en abonnement', async () => {
+  it('het scherm Meer linkt naar adviezen, rapporten, profiel, instellingen en abonnement', async () => {
     await mount('/meer')
 
     const links = Array.from(container.querySelectorAll('.more-list a'))
     expect(links.map((a) => a.getAttribute('href'))).toEqual(MORE_ITEMS.map((item) => item.to))
-    expect(links.map((a) => a.querySelector('strong')?.textContent)).toEqual(['Adviezen', 'Rapporten', 'Bedrijfsprofiel', 'Kassakoppeling', 'Instellingen', 'Abonnement'])
+    expect(links.map((a) => a.querySelector('strong')?.textContent)).toEqual(['Adviezen', 'Rapporten', 'Bedrijfsprofiel', 'Instellingen', 'Abonnement'])
     expect(navItem('Meer').querySelector('a')?.classList.contains('active')).toBe(true)
   })
 
@@ -115,32 +115,23 @@ describe('navigatie', () => {
     expect(isMorePath('/notities')).toBe(true)
   })
 
-  it('Kassakoppeling ontbreekt in zijbalk en Meer zolang er geen kassa te koppelen is', async () => {
-    pos.providers.mockResolvedValue({ can_use: true, providers: [] })
+  it('Kassakoppeling staat niet in het menu (ook niet als er een kassa is): hij zit achter de knop op Invoer', async () => {
     await mount('/meer')
-
     const labels = Array.from(container.querySelectorAll('.layout-nav li')).map((li) => li.textContent)
     expect(labels).not.toContain('Kassakoppeling')
-    expect(labels).toContain('Abonnement')
-    expect(Array.from(container.querySelectorAll('.more-list a')).map((a) => a.getAttribute('href'))).toEqual(['/adviezen', '/rapporten', '/profiel', '/instellingen', '/abonnement'])
-    // Navigatie en Meer delen één verzoek.
-    expect(pos.providers).toHaveBeenCalledTimes(1)
+    expect(Array.from(container.querySelectorAll('.more-list a')).map((a) => a.getAttribute('href'))).not.toContain('/kassa')
+    expect(pos.providers).not.toHaveBeenCalled() // het menu vraagt de kassa's niet meer op
   })
 
-  it('Kassakoppeling ontbreekt als het ophalen van de kassa\'s mislukt, en wordt later opnieuw geprobeerd', async () => {
-    pos.providers.mockRejectedValueOnce(new Error('netwerk'))
-    await mount('/meer')
-    expect(Array.from(container.querySelectorAll('.more-list strong')).map((el) => el.textContent)).not.toContain('Kassakoppeling')
-
+  it('/kassa valt onder Invoer: Invoer licht op, Meer niet', async () => {
+    await mount('/kassa/3')
+    expect(navItem('Invoer').querySelector('a')?.classList.contains('active')).toBe(true)
+    expect(navItem('Meer').querySelector('a')?.classList.contains('active')).toBe(false)
+    expect(isMorePath('/kassa')).toBe(false)
     act(() => root.unmount())
     container.remove()
-    await mount('/meer')
-    expect(Array.from(container.querySelectorAll('.more-list strong')).map((el) => el.textContent)).toContain('Kassakoppeling')
-    expect(pos.providers).toHaveBeenCalledTimes(2)
-  })
 
-  it('/kassa valt onder Meer, ook als het item verborgen is', () => {
-    expect(isMorePath('/kassa')).toBe(true)
-    expect(isMorePath('/kassa/3')).toBe(true)
+    await mount('/kassax')
+    expect(navItem('Invoer').querySelector('a')?.classList.contains('active')).toBe(false)
   })
 })

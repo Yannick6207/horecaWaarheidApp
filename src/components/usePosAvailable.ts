@@ -3,11 +3,13 @@ import { posApi } from '../api/pos'
 
 /**
  * Of er een kassa te koppelen is (GET /pos/providers geeft er minstens één).
- * Zolang er geen echte kassa is, staat "Kassakoppeling" niet in de navigatie,
- * net zoals de functie op de website verborgen is. Op dev en lokaal maakt
- * HW_POS_ENABLE_TEST_PROVIDER de testkassa beschikbaar; dan staat hij er wel.
+ * Zolang er geen echte kassa is, staat de knop "Kassakoppeling" niet op
+ * Financiële invoer, net zoals de functie op de website verborgen is. Op dev
+ * en lokaal maakt HW_POS_ENABLE_TEST_PROVIDER de testkassa beschikbaar; dan
+ * staat hij er wel.
  *
- * Eén verzoek per ingelogde gebruiker: navigatie en "Meer" delen het antwoord.
+ * Eén verzoek per ingelogde gebruiker: elke keer dat Invoer opent, komt het
+ * antwoord uit het geheugen.
  * Een mislukt verzoek telt als "niet beschikbaar" en wordt niet bewaard, zodat
  * het bij de volgende keer opnieuw geprobeerd wordt.
  */
