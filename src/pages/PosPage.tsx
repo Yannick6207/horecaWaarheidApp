@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { isApiError } from '../api/http'
 import { posApi, type PosConnection, type PosConnectionsOverview, type PosProvider } from '../api/pos'
-import { FieldError } from '../components/FieldError'
+import { BackLink } from '../components/BackLink'
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import { ConfirmDeletePosDialog, ConnectionBadge, CredentialFields, PosOauthWaiting } from '../components/PosParts'
 import { usePosOauth } from '../components/usePosOauth'
@@ -22,6 +22,9 @@ interface NewConnection {
   credentials: Record<string, string>
 }
 
+/** De pagina Financiële invoer, waar de knop "Kassakoppeling" staat. */
+const POS_BACK_PATH = '/invoer'
+
 const emptyForm = (provider?: PosProvider): NewConnection => ({
   provider: provider?.id ?? '',
   label: '',
@@ -30,11 +33,13 @@ const emptyForm = (provider?: PosProvider): NewConnection => ({
 })
 
 /**
- * Kassakoppelingen: overzicht, kassa koppelen, testen, aan/uit en verwijderen.
- * Omzet ophalen en bekijken gebeurt per koppeling (PosConnectionPage).
+ * Kassakoppeling (via de knop op Financiële invoer): kies je kassasysteem, en
+ * je koppelingen met testen, aan/uit en verwijderen. Omzet ophalen en bekijken
+ * gebeurt per koppeling (PosConnectionPage).
  *
- * Een kassa met auth "oauth" heeft geen velden: de gebruiker logt in bij de
- * kassa zelf (usePosOauth). Na het koppelen opent de app de nieuwe koppeling.
+ * Een kassa met auth "oauth": klikken op het systeem opent meteen de
+ * inlogpagina van die kassa (usePosOauth). Na het koppelen opent de app de
+ * nieuwe koppeling. Een kassa met velden (auth "fields") opent een formulier.
  */
 export function PosPage() {
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
@@ -46,6 +51,8 @@ export function PosPage() {
   const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState<Busy>(null)
   const [deleting, setDeleting] = useState<PosConnection | null>(null)
+  /** Het systeem waarbij de gebruiker nu inlogt (voor de wachttekst). */
+  const [loginProvider, setLoginProvider] = useState<PosProvider | null>(null)
   const action = useRef<AbortController | null>(null)
   const navigate = useNavigate()
 
@@ -60,7 +67,6 @@ export function PosPage() {
       setNotice(outcome)
     },
     onError: (err) => {
-      setFieldErrors(isApiError(err) ? (err.fields ?? {}) : {})
       const text = oauthStartErrorText(err)
       if (text) setNotice({ tone: 'error', text })
     },
@@ -87,9 +93,12 @@ export function PosPage() {
   useEffect(() => () => action.current?.abort(), [])
 
   const header = (
-    <div className="page-header">
-      <h1>Kassakoppeling</h1>
-    </div>
+    <>
+      <BackLink to={POS_BACK_PATH}>Financiële invoer</BackLink>
+      <div className="page-header">
+        <h1>Kassakoppeling</h1>
+      </div>
+    </>
   )
 
   if (load.kind === 'loading') {
@@ -120,7 +129,7 @@ export function PosPage() {
   const { data } = load
   const provider = data.providers.find((p) => p.id === form.provider)
   const atLimit = data.connections.length >= data.max_connections
-  const isOauth = provider?.auth === 'oauth'
+  const loggingIn = oauth.flow.kind !== 'idle'
 
   const start = (): AbortController => {
     action.current?.abort()
@@ -143,25 +152,27 @@ export function PosPage() {
     if (text) setNotice({ tone: 'error', text })
   }
 
-  const openForm = () => {
-    setForm(emptyForm(data.providers[0]))
-    setFieldErrors({})
+  /** Klik op een kassasysteem: inloggen bij die kassa, of het formulier met velden. */
+  const choose = (chosen: PosProvider) => {
+    action.current?.abort()
     setNotice(null)
+    setFieldErrors({})
+    if (chosen.auth === 'oauth') {
+      setAdding(false)
+      setLoginProvider(chosen)
+      void oauth.start({ provider: chosen.id, label: '' })
+      return
+    }
+    oauth.cancel()
+    setForm(emptyForm(chosen))
     setAdding(true)
   }
 
   const closeForm = () => {
     action.current?.abort()
-    oauth.cancel()
     setSaving(false)
     setFieldErrors({})
     setAdding(false)
-  }
-
-  const chooseProvider = (id: string) => {
-    const next = data.providers.find((p) => p.id === id)
-    setForm((current) => ({ ...current, provider: id, credentials: initialCredentials(next?.fields ?? []) }))
-    setFieldErrors({})
   }
 
   const setField = (key: 'label' | 'external_location_id', value: string) => {
@@ -181,13 +192,6 @@ export function PosPage() {
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (provider?.auth === 'oauth') {
-      action.current?.abort()
-      setNotice(null)
-      setFieldErrors({})
-      void oauth.start({ provider: provider.id, label: form.label })
-      return
-    }
     const controller = start()
     setSaving(true)
     setFieldErrors({})
@@ -295,10 +299,10 @@ export function PosPage() {
       )}
 
       <section className="card">
-        <h2>Omzet automatisch uit je kassa</h2>
+        <h2>Kies je kassasysteem</h2>
         <p className="muted small">
-          Elke ochtend wordt de omzet van de afgelopen dagen opgehaald en verwerkt in je dagregistraties. Wat je zelf invoert of aanpast, gaat altijd
-          voor.
+          Koppel je kassa: elke ochtend wordt de omzet van de afgelopen dagen opgehaald en verwerkt in je dagregistraties. Wat je zelf invoert of
+          aanpast, gaat altijd voor.
         </p>
         {!data.can_use && (
           <>
@@ -307,66 +311,61 @@ export function PosPage() {
           </>
         )}
         {data.can_use && data.providers.length === 0 && <p className="alert alert-info">Er zijn op dit moment nog geen kassa's beschikbaar om te koppelen.</p>}
-        {data.can_use && data.providers.length > 0 && !adding && (
-          <div className="button-row">
-            <button className="button button-primary" type="button" onClick={openForm} disabled={atLimit}>
-              Kassa koppelen
-            </button>
-            {atLimit && <small className="muted">Je hebt het maximum van {data.max_connections} koppelingen bereikt.</small>}
-          </div>
+        {data.can_use && atLimit && <p className="muted small">Je hebt het maximum van {data.max_connections} koppelingen bereikt.</p>}
+        {data.can_use && oauth.flow.kind === 'waiting' && (
+          <PosOauthWaiting providerLabel={loginProvider?.label ?? 'de kassa'} opened={oauth.flow.opened} onReopen={oauth.reopen} onCancel={oauth.cancel} />
+        )}
+        {data.can_use && data.providers.length > 0 && oauth.flow.kind !== 'waiting' && (
+          <ul className="pos-providers">
+            {data.providers.map((p) => {
+              const starting = oauth.flow.kind === 'starting' && loginProvider?.id === p.id
+              const selected = adding && form.provider === p.id
+              return (
+                <li key={p.id}>
+                  <button
+                    className={`pos-provider${selected ? ' active' : ''}`}
+                    type="button"
+                    disabled={atLimit || loggingIn || saving}
+                    aria-pressed={p.auth === 'oauth' ? undefined : selected}
+                    onClick={() => choose(p)}
+                  >
+                    <span className="pos-provider-icon" aria-hidden="true">
+                      {p.label.trim().charAt(0).toUpperCase()}
+                    </span>
+                    <span className="pos-provider-text">
+                      <strong>{p.label}</strong>
+                      <small className="muted">{starting ? 'Inlogpagina openen…' : p.auth === 'oauth' ? `Inloggen bij ${p.label}` : 'Koppelen met inloggegevens'}</small>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
         )}
       </section>
 
-      {adding && (
+      {adding && provider && (
         <section className="card">
-          <h2>Kassa koppelen</h2>
+          <h2>{provider.label} koppelen</h2>
           <form className="form" onSubmit={submit} noValidate>
-            {data.providers.length > 1 && (
-              <label className="field" htmlFor="pos-provider">
-                <span>Kassa</span>
-                <select id="pos-provider" value={form.provider} aria-invalid={!!fieldErrors.provider} disabled={oauth.flow.kind !== 'idle'} onChange={(e) => chooseProvider(e.target.value)}>
-                  {data.providers.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-                <FieldError message={fieldErrors.provider} />
-              </label>
-            )}
-            {data.providers.length === 1 && (
-              <p>
-                Kassa: <strong>{data.providers[0].label}</strong>
-              </p>
-            )}
             <label className="field" htmlFor="pos-label">
               <span>Naam (optioneel)</span>
-              <input id="pos-label" type="text" maxLength={100} placeholder={provider?.label} value={form.label} onChange={(e) => setField('label', e.target.value)} />
+              <input id="pos-label" type="text" maxLength={100} placeholder={provider.label} value={form.label} onChange={(e) => setField('label', e.target.value)} />
             </label>
-            {isOauth ? (
-              <p className="muted small">Je logt in bij {provider?.label} zelf en geeft daar toestemming. Je wachtwoord komt niet bij Horecawaarheid.</p>
-            ) : (
-              <>
-                <label className="field" htmlFor="pos-location">
-                  <span>Locatie-ID (optioneel)</span>
-                  <input id="pos-location" type="text" maxLength={191} value={form.external_location_id} onChange={(e) => setField('external_location_id', e.target.value)} />
-                  <small className="field-hint">Alleen nodig als je kassa meerdere vestigingen heeft.</small>
-                </label>
-                <CredentialFields fields={provider?.fields ?? []} values={form.credentials} errors={fieldErrors} editing={false} onChange={setCredential} />
-              </>
-            )}
-            {oauth.flow.kind === 'waiting' ? (
-              <PosOauthWaiting providerLabel={provider?.label ?? 'de kassa'} opened={oauth.flow.opened} onReopen={oauth.reopen} onCancel={oauth.cancel} />
-            ) : (
-              <div className="button-row">
-                <button className="button button-primary" type="submit" disabled={saving || oauth.flow.kind === 'starting'}>
-                  {isOauth ? (oauth.flow.kind === 'starting' ? 'Inloggen starten…' : `Inloggen bij ${provider?.label}`) : saving ? 'Koppelen…' : 'Koppelen en testen'}
-                </button>
-                <button className="button button-secondary" type="button" onClick={closeForm}>
-                  Annuleren
-                </button>
-              </div>
-            )}
+            <label className="field" htmlFor="pos-location">
+              <span>Locatie-ID (optioneel)</span>
+              <input id="pos-location" type="text" maxLength={191} value={form.external_location_id} onChange={(e) => setField('external_location_id', e.target.value)} />
+              <small className="field-hint">Alleen nodig als je kassa meerdere vestigingen heeft.</small>
+            </label>
+            <CredentialFields fields={provider.fields} values={form.credentials} errors={fieldErrors} editing={false} onChange={setCredential} />
+            <div className="button-row">
+              <button className="button button-primary" type="submit" disabled={saving}>
+                {saving ? 'Koppelen…' : 'Koppelen en testen'}
+              </button>
+              <button className="button button-secondary" type="button" onClick={closeForm}>
+                Annuleren
+              </button>
+            </div>
           </form>
         </section>
       )}

@@ -1643,6 +1643,66 @@ a.button {
 
 /* ---------- Kassakoppeling ---------- */
 
+.pos-providers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.pos-provider {
+  width: 100%;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pos-provider:hover:not(:disabled),
+.pos-provider.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.pos-provider:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.pos-provider:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.pos-provider-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--navy);
+  color: #fff;
+  font-weight: 700;
+}
+
+.pos-provider-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
 .pos-sync {
   display: inline-flex;
   flex-wrap: wrap;

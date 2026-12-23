@@ -100,6 +100,13 @@ async function click(el: HTMLElement) {
   await flush()
 }
 
+/** De tegel van een kassasysteem. */
+function tile(label: string): HTMLButtonElement {
+  const found = Array.from(container.querySelectorAll<HTMLButtonElement>('button.pos-provider')).find((b) => b.querySelector('strong')?.textContent === label)
+  if (!found) throw new Error(`Kassasysteem "${label}" ontbreekt in: ${container.textContent}`)
+  return found
+}
+
 const field = (name: string) => container.querySelector<HTMLInputElement & HTMLSelectElement>(`[name="${name}"]`)!
 
 async function type(el: HTMLInputElement | HTMLSelectElement, value: string) {
@@ -158,7 +165,10 @@ describe('PosPage', () => {
     await mount()
     expect(text()).toContain('Je hebt nog geen kassa gekoppeld.')
 
-    await click(button('Kassa koppelen'))
+    expect(tile('Testkassa').textContent).toContain('Koppelen met inloggegevens')
+    await click(tile('Testkassa'))
+    expect(tile('Testkassa').getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('h2 + form')?.previousElementSibling?.textContent).toBe('Testkassa koppelen')
     expect(field('api_key').type).toBe('password')
     expect(field('scenario').value).toBe('') // optionele keuzelijst begint leeg
     await type(container.querySelector<HTMLInputElement>('#pos-label')!, 'Bar')
@@ -170,12 +180,13 @@ describe('PosPage', () => {
     expect(container.querySelector('[role="status"]')?.textContent).toContain('Bar is gekoppeld en de verbinding werkt.')
     expect(container.querySelectorAll('.pos-connections > li')).toHaveLength(1)
     expect(container.querySelector('form')).toBeNull()
+    expect(tile('Testkassa').getAttribute('aria-pressed')).toBe('false')
   })
 
   it('kassa koppelen: geweigerde sleutel geeft een waarschuwing; veldfouten staan bij het veld', async () => {
     api.connections.mockResolvedValueOnce(overview({ connections: [] }))
     await mount()
-    await click(button('Kassa koppelen'))
+    await click(tile('Testkassa'))
 
     api.create.mockRejectedValueOnce(new ApiError(400, 'hw_pos_invalid_request', 'Controleer de gemarkeerde velden.', { fields: { 'credentials.api_key': 'Vul dit veld in.' } }))
     await submit()
@@ -263,7 +274,7 @@ describe('PosPage', () => {
 
     api.connections.mockResolvedValueOnce(overview({ max_connections: 1 }))
     await mount()
-    expect(button('Kassa koppelen').disabled).toBe(true)
+    expect(tile('Testkassa').disabled).toBe(true)
     expect(text()).toContain('Je hebt het maximum van 1 koppelingen bereikt.')
   })
 

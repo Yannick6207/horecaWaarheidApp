@@ -106,11 +106,11 @@ async function click(el: HTMLElement) {
   await flush()
 }
 
-async function submit() {
-  await act(async () => {
-    container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
-  })
-  await flush()
+/** De tegel van een kassasysteem op /kassa. */
+function tile(label: string): HTMLButtonElement {
+  const found = Array.from(container.querySelectorAll<HTMLButtonElement>('button.pos-provider')).find((b) => b.querySelector('strong')?.textContent === label)
+  if (!found) throw new Error(`Kassasysteem "${label}" ontbreekt in: ${container.textContent}`)
+  return found
 }
 
 /** Terug in de app: de app kijkt meteen naar de stand (zonder op de timer te wachten). */
@@ -134,33 +134,32 @@ afterEach(() => {
 })
 
 describe('Kassa koppelen door in te loggen', () => {
-  it('een kassa met inloggen toont geen velden maar een inlogknop', async () => {
+  it('/kassa toont de kassasystemen als tegels, zonder formulier; terug naar Financiële invoer', async () => {
+    api.providers.mockResolvedValue({
+      can_use: true,
+      providers: [...providers.providers, { id: 'andere', label: 'Andere kassa', auth: 'oauth', fields: [] }],
+    })
     api.connections.mockResolvedValue({ can_use: true, max_connections: 10, connections: [] })
     await mount('/kassa')
-    await click(button('Kassa koppelen'))
-
-    expect(container.querySelector('[name="api_key"]')).toBeNull()
-    expect(container.querySelector('#pos-location')).toBeNull()
-    expect(text()).toContain('Je wachtwoord komt niet bij Horecawaarheid')
-    expect(button('Inloggen bij Testkassa (inloggen)')).toBeDefined()
+    expect(container.querySelector('a.back-link')?.getAttribute('href')).toBe('/invoer')
+    expect(text()).toContain('Kies je kassasysteem')
+    expect(Array.from(container.querySelectorAll('.pos-provider strong')).map((el) => el.textContent)).toEqual(['Testkassa (inloggen)', 'Andere kassa'])
+    expect(tile('Andere kassa').textContent).toContain('Inloggen bij Andere kassa')
+    expect(container.querySelector('form')).toBeNull()
+    expect(container.querySelector('select')).toBeNull()
   })
 
-  it('inloggen: opent de startpagina, wacht, en opent na het koppelen de koppeling', async () => {
+  it('klik op een kassasysteem: opent meteen de inlogpagina, wacht, en opent na het koppelen de koppeling', async () => {
     api.connections.mockResolvedValue({ can_use: true, max_connections: 10, connections: [] })
     api.oauthStart.mockResolvedValueOnce(session())
     api.oauthStatus.mockResolvedValueOnce(status({ status: 'pending' }))
     await mount('/kassa')
-    await click(button('Kassa koppelen'))
-    await act(async () => {
-      const input = container.querySelector<HTMLInputElement>('#pos-label')!
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Bar')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    await submit()
+    await click(tile('Testkassa (inloggen)'))
 
-    expect(api.oauthStart).toHaveBeenCalledWith({ provider: 'test_oauth', label: 'Bar' }, expect.anything())
+    expect(api.oauthStart).toHaveBeenCalledWith({ provider: 'test_oauth', label: '' }, expect.anything())
     expect(openExternal).toHaveBeenCalledWith(START_URL)
     expect(text()).toContain('Wachten tot je bent ingelogd bij Testkassa (inloggen)')
+    expect(container.querySelector('button.pos-provider')).toBeNull() // tijdens het wachten geen tegels
     expect(api.create).not.toHaveBeenCalled()
 
     // Nog niet klaar: blijft wachten.
@@ -169,28 +168,25 @@ describe('Kassa koppelen door in te loggen', () => {
     expect(text()).toContain('Wachten tot je bent ingelogd')
 
     // Gekoppeld: naar de koppeling, met de melding.
-    const created = connection(7, { label: 'Bar' })
+    const created = connection(7)
     api.oauthStatus.mockResolvedValueOnce(status({ status: 'connected', connection: created, test: { ok: true, error: null } }))
     api.connections.mockResolvedValue({ can_use: true, max_connections: 10, connections: [created] })
     await returnToApp()
     await flush()
-
-    expect(container.querySelector('h1')?.textContent).toBe('Bar')
-    expect(text()).toContain('Bar is gekoppeld en de verbinding werkt.')
+    expect(container.querySelector('h1')?.textContent).toBe('Kassa 7')
+    expect(text()).toContain('Kassa 7 is gekoppeld en de verbinding werkt.')
     expect(button('Opnieuw inloggen')).toBeDefined()
   })
 
-  it('weigeren bij de kassa: melding, en het formulier blijft staan', async () => {
+  it('weigeren bij de kassa: melding, en de kassasystemen staan er weer', async () => {
     api.connections.mockResolvedValue({ can_use: true, max_connections: 10, connections: [] })
     api.oauthStart.mockResolvedValueOnce(session())
     api.oauthStatus.mockResolvedValueOnce(status({ status: 'denied', error: { code: 'hw_pos_oauth_denied', message: 'Je hebt bij de kassa geen toestemming gegeven.' } }))
     await mount('/kassa')
-    await click(button('Kassa koppelen'))
-    await submit()
+    await click(tile('Testkassa (inloggen)'))
     await returnToApp()
-
     expect(container.querySelector('.alert-error')?.textContent).toBe('Je hebt bij de kassa geen toestemming gegeven.')
-    expect(button('Inloggen bij Testkassa (inloggen)')).toBeDefined()
+    expect(tile('Testkassa (inloggen)').disabled).toBe(false)
   })
 
   it('ging de inlogpagina niet open, dan een knop om hem te openen; annuleren stopt het wachten', async () => {
@@ -198,9 +194,7 @@ describe('Kassa koppelen door in te loggen', () => {
     api.oauthStart.mockResolvedValueOnce(session())
     vi.mocked(openExternal).mockRejectedValueOnce(new Error('pop-up geblokkeerd'))
     await mount('/kassa')
-    await click(button('Kassa koppelen'))
-    await submit()
-
+    await click(tile('Testkassa (inloggen)'))
     expect(text()).toContain('De inlogpagina ging niet vanzelf open')
     await click(button('Inlogpagina openen'))
     expect(openExternal).toHaveBeenCalledTimes(2)
@@ -209,17 +203,35 @@ describe('Kassa koppelen door in te loggen', () => {
     await returnToApp()
     expect(api.oauthStatus).not.toHaveBeenCalled()
     expect(text()).not.toContain('Wachten tot je bent ingelogd')
+    expect(tile('Testkassa (inloggen)')).toBeDefined()
   })
 
   it('te vaak gestart (429): de melding van de server', async () => {
     api.connections.mockResolvedValue({ can_use: true, max_connections: 10, connections: [] })
     api.oauthStart.mockRejectedValueOnce(new ApiError(429, 'hw_api_rate_limited', 'Je hebt het inloggen bij de kassa te vaak gestart.', { retryAfter: 300 }))
     await mount('/kassa')
-    await click(button('Kassa koppelen'))
-    await submit()
-
+    await click(tile('Testkassa (inloggen)'))
     expect(container.querySelector('.alert-error')?.textContent).toBe('Je hebt het inloggen bij de kassa te vaak gestart.')
     expect(openExternal).not.toHaveBeenCalled()
+  })
+
+  it('tijdens het starten staan de tegels uit; bij het maximum ook', async () => {
+    api.connections.mockResolvedValue({ can_use: true, max_connections: 10, connections: [] })
+    let resolve!: (s: PosOauthSession) => void
+    api.oauthStart.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    await mount('/kassa')
+    await click(tile('Testkassa (inloggen)'))
+    expect(tile('Testkassa (inloggen)').disabled).toBe(true)
+    expect(tile('Testkassa (inloggen)').textContent).toContain('Inlogpagina openen…')
+    await act(async () => resolve(session()))
+    await flush()
+    act(() => root.unmount())
+    container.remove()
+
+    api.connections.mockResolvedValue({ can_use: true, max_connections: 1, connections: [connection(7)] })
+    await mount('/kassa')
+    expect(tile('Testkassa (inloggen)').disabled).toBe(true)
+    expect(text()).toContain('Je hebt het maximum van 1 koppelingen bereikt.')
   })
 
   it('opnieuw inloggen bij een koppeling die daarom vraagt', async () => {
