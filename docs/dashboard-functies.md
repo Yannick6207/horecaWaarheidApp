@@ -387,7 +387,7 @@ De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **M
 
 ## 25. Kassakoppeling
 
-- **Plugin:** `includes/pos/` en `includes/api/api-routes-pos.php` op branch `feature/pos-basis` (zie de README van de plugin, "Kassakoppelingen"). Elke ochtend rond 06:00 haalt WP-Cron de laatste 3 dagen op en zet ze om naar dagregistraties; handinvoer wint altijd.
+- **Plugin:** `includes/pos/` en `includes/api/api-routes-pos.php` op branch `feature/pos-basis` (zie de README van de plugin, "Kassakoppelingen"). Elke avond rond 23:00 (WordPress-tijdzone; besluit 23-12-2026, eerst 06:00) haalt WP-Cron vandaag en de 3 dagen ervoor op en zet ze om naar dagregistraties; vandaag wordt de volgende avond bijgewerkt, handinvoer wint altijd (plugin 3ba1d3c).
 - **Pakket:** Plus en Pro (`pos_integration`). Zonder pakket blijven koppelingen en opgehaalde omzet zichtbaar en te verwijderen; koppelen, wijzigen, testen en ophalen geven 403. Op iOS en Android staat er dan alleen de melding, zonder abonnementsknop (`UpgradeLink`).
 - **In de app (`src/api/pos.ts`, `src/pages/PosPage.tsx`, `src/pages/PosConnectionPage.tsx`):**
   - **Geen menu-item** (besluit 23-12-2026): op Financiële invoer (`/invoer`) staat rechts in de kop de knop "Kassakoppeling" naar `/kassa`, alleen als `GET /pos/providers` minstens één kassa geeft (`src/components/usePosAvailable.ts`, één verzoek per ingelogde gebruiker; mislukt het, dan geen knop en later opnieuw). Zo is de functie verborgen tot er een echte kassa is, net als op de website; op dev en lokaal maakt de testkassa hem zichtbaar. `/kassa` zelf blijft bereikbaar; daar en op `/kassa/:id` licht "Invoer" op in de navigatie (`activeFor` in `navigation.tsx`), en de terugknop op `/kassa` gaat naar Financiële invoer.

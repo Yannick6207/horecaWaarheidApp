@@ -203,7 +203,7 @@ export function PosPage() {
         setLoad({ kind: 'ready', data: { ...data, connections: [...data.connections, connection] } })
         setAdding(false)
         if (test?.ok) {
-          setNotice({ tone: 'success', text: `${connectionName(connection)} is gekoppeld en de verbinding werkt. Elke ochtend wordt je omzet automatisch opgehaald.` })
+          setNotice({ tone: 'success', text: `${connectionName(connection)} is gekoppeld en de verbinding werkt. Elke avond wordt je omzet automatisch opgehaald.` })
         } else {
           setNotice({
             tone: 'warning',
@@ -301,8 +301,8 @@ export function PosPage() {
       <section className="card">
         <h2>Kies je kassasysteem</h2>
         <p className="muted small">
-          Koppel je kassa: elke ochtend wordt de omzet van de afgelopen dagen opgehaald en verwerkt in je dagregistraties. Wat je zelf invoert of
-          aanpast, gaat altijd voor.
+          Koppel je kassa: elke avond om 23:00 wordt de omzet van vandaag en de dagen ervoor opgehaald en verwerkt in je dagregistraties. Is je zaak
+          later open, dan wordt de dag de volgende avond bijgewerkt. Wat je zelf invoert of aanpast, gaat altijd voor.
         </p>
         {!data.can_use && (
           <>

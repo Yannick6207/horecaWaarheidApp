@@ -69,7 +69,7 @@ export interface PosNotice {
 export function oauthOutcomeNotice(status: PosOauthStatus, name: string, again = false): PosNotice {
   if (status.status === 'connected') {
     if (status.test?.ok) {
-      return { tone: 'success', text: again ? `Je bent opnieuw ingelogd bij ${name} en de verbinding werkt.` : `${name} is gekoppeld en de verbinding werkt. Elke ochtend wordt je omzet automatisch opgehaald.` }
+      return { tone: 'success', text: again ? `Je bent opnieuw ingelogd bij ${name} en de verbinding werkt.` : `${name} is gekoppeld en de verbinding werkt. Elke avond wordt je omzet automatisch opgehaald.` }
     }
     return { tone: 'warning', text: `${name} is gekoppeld, maar de verbinding werkt nog niet: ${status.test?.error?.message ?? 'onbekende fout'}` }
   }
