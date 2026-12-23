@@ -1696,6 +1696,13 @@ a.button {
   font-weight: 700;
 }
 
+.pos-provider-logo {
+  object-fit: contain;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 4px;
+}
+
 .pos-provider-text {
   display: flex;
   flex-direction: column;

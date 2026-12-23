@@ -329,9 +329,7 @@ export function PosPage() {
                     aria-pressed={p.auth === 'oauth' ? undefined : selected}
                     onClick={() => choose(p)}
                   >
-                    <span className="pos-provider-icon" aria-hidden="true">
-                      {p.label.trim().charAt(0).toUpperCase()}
-                    </span>
+                    <ProviderIcon provider={p} />
                     <span className="pos-provider-text">
                       <strong>{p.label}</strong>
                       <small className="muted">{starting ? 'Inlogpagina openen…' : p.auth === 'oauth' ? `Inloggen bij ${p.label}` : 'Koppelen met inloggegevens'}</small>
@@ -418,5 +416,18 @@ export function PosPage() {
 
       {deleting && <ConfirmDeletePosDialog name={connectionName(deleting)} busy={busy?.action === 'delete'} onConfirm={remove} onCancel={() => setDeleting(null)} />}
     </main>
+  )
+}
+
+/** Logo van de kassa, of de beginletter als er geen is (of het niet laadt). */
+function ProviderIcon({ provider }: { provider: PosProvider }) {
+  const [failed, setFailed] = useState(false)
+  if (provider.icon && !failed) {
+    return <img className="pos-provider-icon pos-provider-logo" src={provider.icon} alt="" width={40} height={40} onError={() => setFailed(true)} />
+  }
+  return (
+    <span className="pos-provider-icon" aria-hidden="true">
+      {provider.label.trim().charAt(0).toUpperCase()}
+    </span>
   )
 }

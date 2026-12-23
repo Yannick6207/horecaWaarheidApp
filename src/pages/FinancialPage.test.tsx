@@ -204,7 +204,7 @@ describe('FinancialPage', () => {
     container.remove()
 
     resetPosAvailability()
-    vi.mocked(posApi.providers).mockResolvedValue({ can_use: true, providers: [{ id: 'test_oauth', label: 'Testkassa (inloggen)', auth: 'oauth', fields: [] }] })
+    vi.mocked(posApi.providers).mockResolvedValue({ can_use: true, providers: [{ id: 'test_oauth', label: 'Testkassa (inloggen)', auth: 'oauth', fields: [], icon: null }] })
     await mount()
     const link = container.querySelector<HTMLAnchorElement>('.page-header a[href="/kassa"]')
     expect(link?.textContent).toBe('Kassakoppeling')

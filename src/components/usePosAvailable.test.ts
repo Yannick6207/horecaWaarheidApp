@@ -13,7 +13,7 @@ beforeEach(() => {
 
 describe('posAvailable', () => {
   it('één verzoek per gebruiker; true met minstens één kassa', async () => {
-    providers.mockResolvedValue({ can_use: true, providers: [{ id: 'test_oauth', label: 'Testkassa (inloggen)', auth: 'oauth', fields: [] }] })
+    providers.mockResolvedValue({ can_use: true, providers: [{ id: 'test_oauth', label: 'Testkassa (inloggen)', auth: 'oauth', fields: [], icon: null }] })
     expect(await posAvailable(1)).toBe(true)
     expect(await posAvailable(1)).toBe(true)
     expect(providers).toHaveBeenCalledTimes(1)
@@ -25,7 +25,7 @@ describe('posAvailable', () => {
   it('mislukt verzoek telt als niet beschikbaar en wordt de volgende keer opnieuw geprobeerd', async () => {
     providers.mockRejectedValueOnce(new Error('netwerk'))
     expect(await posAvailable(1)).toBe(false)
-    providers.mockResolvedValueOnce({ can_use: true, providers: [{ id: 'test_oauth', label: 'Testkassa (inloggen)', auth: 'oauth', fields: [] }] })
+    providers.mockResolvedValueOnce({ can_use: true, providers: [{ id: 'test_oauth', label: 'Testkassa (inloggen)', auth: 'oauth', fields: [], icon: null }] })
     expect(await posAvailable(1)).toBe(true)
     expect(providers).toHaveBeenCalledTimes(2)
   })

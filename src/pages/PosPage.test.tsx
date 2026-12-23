@@ -56,6 +56,7 @@ const providers: PosProvidersOverview = {
         { key: 'api_key', label: 'API-sleutel', type: 'secret', required: true, options: [] },
         { key: 'scenario', label: 'Dagtype', type: 'select', required: false, options: ['normal', 'zero'] },
       ],
+      icon: null,
     },
   ],
 }

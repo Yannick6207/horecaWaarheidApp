@@ -171,8 +171,24 @@ describe('kassakoppeling-API', () => {
     fetchMock.mockResolvedValueOnce(json(200, { can_use: true, providers: [{ id: 'test_oauth', label: 'Testkassa (inloggen)', auth: 'oauth', fields: [{ key: 'x' }] }] }))
     fetchMock.mockResolvedValueOnce(json(200, { can_use: true, max_connections: 10, connections: [{ ...connection, auth: 'oauth' }, { ...connection, id: 6, auth: null, provider_available: false }] }))
 
-    expect((await posApi.providers()).providers[0]).toEqual({ id: 'test_oauth', label: 'Testkassa (inloggen)', auth: 'oauth', fields: [] })
+    expect((await posApi.providers()).providers[0]).toEqual({ id: 'test_oauth', label: 'Testkassa (inloggen)', auth: 'oauth', fields: [], icon: null })
     expect((await posApi.connections()).connections.map((c) => c.auth)).toEqual(['oauth', null])
+  })
+
+  it('icoon: alleen een data:-afbeelding (svg, png, webp) telt, anders null', async () => {
+    const svg = 'data:image/svg+xml;base64,PHN2Zy8+'
+    const providers = [
+      { id: 'a', label: 'A', auth: 'oauth', icon: svg },
+      { id: 'b', label: 'B', auth: 'oauth', icon: 'data:image/png;base64,iVBORw0KGgo=' },
+      { id: 'c', label: 'C', auth: 'oauth', icon: 'https://voorbeeld.nl/logo.svg' },
+      { id: 'd', label: 'D', auth: 'oauth', icon: 'data:text/html;base64,PHA+' },
+      { id: 'e', label: 'E', auth: 'oauth', icon: 'data:image/svg+xml,<svg onload=x>' },
+      { id: 'f', label: 'F', auth: 'oauth', icon: 42 },
+    ]
+    const fetchMock = mockFetch()
+    fetchMock.mockResolvedValueOnce(json(200, { can_use: true, providers }))
+    const icons = (await posApi.providers()).providers.map((p) => p.icon)
+    expect(icons).toEqual([svg, 'data:image/png;base64,iVBORw0KGgo=', null, null, null, null])
   })
 
   it('POST /pos/oauth/start stuurt provider en label of connection_id', async () => {

@@ -58,7 +58,7 @@ function connection(id: number, extra: Partial<PosConnection> = {}): PosConnecti
 
 const providers: PosProvidersOverview = {
   can_use: true,
-  providers: [{ id: 'test_oauth', label: 'Testkassa (inloggen)', auth: 'oauth', fields: [] }],
+  providers: [{ id: 'test_oauth', label: 'Testkassa (inloggen)', auth: 'oauth', fields: [], icon: null }],
 }
 
 const START_URL = 'https://dev.horecawaarheid.nl/?hw_pos_oauth=start&session=' + 'a'.repeat(32)
@@ -137,7 +137,7 @@ describe('Kassa koppelen door in te loggen', () => {
   it('/kassa toont de kassasystemen als tegels, zonder formulier; terug naar Financiële invoer', async () => {
     api.providers.mockResolvedValue({
       can_use: true,
-      providers: [...providers.providers, { id: 'andere', label: 'Andere kassa', auth: 'oauth', fields: [] }],
+      providers: [...providers.providers, { id: 'andere', label: 'Andere kassa', auth: 'oauth', fields: [], icon: null }],
     })
     api.connections.mockResolvedValue({ can_use: true, max_connections: 10, connections: [] })
     await mount('/kassa')
@@ -147,6 +147,30 @@ describe('Kassa koppelen door in te loggen', () => {
     expect(tile('Andere kassa').textContent).toContain('Inloggen bij Andere kassa')
     expect(container.querySelector('form')).toBeNull()
     expect(container.querySelector('select')).toBeNull()
+  })
+
+  it('tegel met logo als de kassa een icoon heeft; anders, of als het niet laadt, de beginletter', async () => {
+    const svg = 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    api.providers.mockResolvedValue({
+      can_use: true,
+      providers: [
+        { id: 'met_logo', label: 'Met logo', auth: 'oauth', fields: [], icon: svg },
+        { id: 'zonder', label: 'zonder logo', auth: 'oauth', fields: [], icon: null },
+      ],
+    })
+    api.connections.mockResolvedValue({ can_use: true, max_connections: 10, connections: [] })
+    await mount('/kassa')
+    const logo = tile('Met logo').querySelector('img')!
+    expect(logo.getAttribute('src')).toBe(svg)
+    expect(logo.getAttribute('alt')).toBe('') // de naam staat ernaast
+    expect(tile('zonder logo').querySelector('img')).toBeNull()
+    expect(tile('zonder logo').querySelector('.pos-provider-icon')?.textContent).toBe('Z')
+
+    await act(async () => {
+      logo.dispatchEvent(new Event('error'))
+    })
+    expect(tile('Met logo').querySelector('img')).toBeNull()
+    expect(tile('Met logo').querySelector('.pos-provider-icon')?.textContent).toBe('M')
   })
 
   it('klik op een kassasysteem: opent meteen de inlogpagina, wacht, en opent na het koppelen de koppeling', async () => {

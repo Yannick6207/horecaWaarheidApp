@@ -44,6 +44,8 @@ export interface PosProvider {
   auth: PosAuth
   /** Leeg bij auth oauth. */
   fields: PosField[]
+  /** Logo als data:-URI (data:image/…), of null: dan toont de app de beginletter. */
+  icon: string | null
 }
 
 export interface PosError {
@@ -238,6 +240,11 @@ function saved(raw: SavedResponse): PosSavedConnection {
   return { connection: connection(raw.connection), test: testResult(raw.test) }
 }
 
+/** Alleen een data:-afbeelding telt (zo werkt hij ook in de Windows-app, img-src 'self' data:). */
+function providerIcon(value: unknown): string | null {
+  return typeof value === 'string' && /^data:image\/(svg\+xml|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value) ? value : null
+}
+
 function revenueDay(raw: PosRevenueDay): PosRevenueDay {
   return {
     date: str(raw.date),
@@ -269,6 +276,7 @@ export const posApi = {
         label: str(provider.label) || str(provider.id),
         auth: auth(provider.auth),
         fields: provider.auth === 'oauth' ? [] : list<PosField>(provider.fields).map(field),
+        icon: providerIcon(provider.icon),
       })),
     }
   },
