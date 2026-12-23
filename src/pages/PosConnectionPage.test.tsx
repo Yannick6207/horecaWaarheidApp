@@ -133,7 +133,7 @@ beforeEach(() => {
       },
     ],
   })
-  api.revenue.mockResolvedValue({ connection_id: 5, from: '2026-12-10', to: '2026-12-23', days: [] })
+  api.revenue.mockResolvedValue({ connection_id: 5, from: '2026-12-16', to: '2026-12-22', days: [] })
 })
 
 afterEach(() => {
@@ -143,12 +143,12 @@ afterEach(() => {
 })
 
 describe('PosConnectionPage', () => {
-  it('toont de koppeling en de omzet van de laatste 14 dagen met de syncstatus per dag', async () => {
+  it('toont de koppeling en de omzet van de 7 dagen t/m gisteren met de syncstatus per dag', async () => {
     api.connections.mockResolvedValueOnce(overview())
     api.revenue.mockResolvedValueOnce({
       connection_id: 5,
-      from: '2026-12-10',
-      to: '2026-12-23',
+      from: '2026-12-16',
+      to: '2026-12-22',
       days: [day('2026-12-22'), day('2026-12-21', { sync_status: 'skipped_manual', sync_status_label: 'Niet verwerkt: je hebt deze dag zelf ingevoerd of aangepast.' })],
     })
     await mount()
@@ -156,7 +156,9 @@ describe('PosConnectionPage', () => {
     expect(container.querySelector('h1')?.textContent).toBe('Bar')
     expect(text()).toContain('KassaTestkassa')
     expect(text()).toContain('Locatie-IDloc-1')
-    expect(api.revenue).toHaveBeenCalledWith(5, { from: '2026-12-10', to: '2026-12-23' }, expect.any(AbortSignal))
+    expect(api.revenue).toHaveBeenCalledWith(5, { from: '2026-12-16', to: '2026-12-22' }, expect.any(AbortSignal))
+    expect(container.querySelectorAll('input[type="date"]')).toHaveLength(2) // één periode
+    expect(text()).toContain('16 december 2026 t/m 22 december 2026')
 
     const rows = container.querySelectorAll('.pos-revenue > li')
     expect(rows).toHaveLength(2)
@@ -172,13 +174,13 @@ describe('PosConnectionPage', () => {
     expect(rows[1].textContent).toContain('je hebt deze dag zelf ingevoerd')
   })
 
-  it('omzet ophalen: standaard de laatste 7 dagen t/m gisteren, resultaat per dag, overzicht ververst', async () => {
+  it('omzet ophalen haalt de gekozen periode op en ververst de lijst van die periode', async () => {
     api.connections.mockResolvedValueOnce(overview())
     await mount()
-    expect(byId('pos-import-from').value).toBe('2026-12-16')
-    expect(byId('pos-import-to').value).toBe('2026-12-22')
+    expect(byId('pos-period-from').value).toBe('2026-12-16')
+    expect(byId('pos-period-to').value).toBe('2026-12-22')
 
-    await type(byId('pos-import-from'), '2026-12-21')
+    await type(byId('pos-period-from'), '2026-12-21')
     api.importRevenue.mockResolvedValueOnce({
       ok: false,
       from: '2026-12-21',
@@ -191,30 +193,46 @@ describe('PosConnectionPage', () => {
       ],
       connection: connection({ status: 'error', status_label: 'Fout bij laatste poging', last_error: { code: 'hw_pos_timeout', message: 'De kassa reageerde niet op tijd.' } }),
     })
-    const revenueCalls = api.revenue.mock.calls.length
-    await submit(formWith('pos-import-from'))
+    api.revenue.mockResolvedValueOnce({ connection_id: 5, from: '2026-12-21', to: '2026-12-22', days: [day('2026-12-21')] })
+    await click(button('Omzet ophalen'))
 
     expect(api.importRevenue).toHaveBeenCalledWith(5, { from: '2026-12-21', to: '2026-12-22' }, expect.any(AbortSignal))
-    const result = container.querySelector('.pos-import-result')!
-    expect(result.textContent).toContain('1 dag opgehaald; daarna gestopt: De kassa reageerde niet op tijd.')
-    expect(result.querySelectorAll('.badge')[0].textContent).toBe('Verwerkt')
-    expect(result.querySelectorAll('.badge')[1].textContent).toBe('Mislukt')
+    expect(api.revenue).toHaveBeenLastCalledWith(5, { from: '2026-12-21', to: '2026-12-22' }, expect.any(AbortSignal))
+    expect(container.querySelector('.pos-import-result')?.textContent).toBe('1 dag opgehaald; gestopt bij 22 december 2026: De kassa reageerde niet op tijd.')
+    expect(container.querySelectorAll('.pos-revenue > li')).toHaveLength(1)
     expect(text()).toContain('Fout bij laatste poging')
+
+    // Nog een keer dezelfde periode: de lijst wordt opnieuw geladen.
+    api.importRevenue.mockResolvedValueOnce({ ok: true, from: '2026-12-21', to: '2026-12-22', imported: 2, failed: 0, days: [], connection: connection() })
+    const revenueCalls = api.revenue.mock.calls.length
+    await click(button('Omzet ophalen'))
     expect(api.revenue.mock.calls.length).toBe(revenueCalls + 1)
+    expect(container.querySelector('.pos-import-result')?.textContent).toBe('2 dagen opgehaald.')
   })
 
-  it('omzet ophalen: ongeldige periode blokkeert de knop; 429 toont de wachttijd', async () => {
+  it('periode: ongeldig blokkeert beide knoppen, langer dan 31 dagen alleen het ophalen; vandaag geeft een waarschuwing; 429 toont de wachttijd', async () => {
     api.connections.mockResolvedValueOnce(overview())
     await mount()
 
-    await type(byId('pos-import-from'), '2026-10-01')
+    await type(byId('pos-period-from'), '2026-01-01')
+    expect(button('Tonen').disabled).toBe(true)
     expect(button('Omzet ophalen').disabled).toBe(true)
-    expect(text()).toContain('Kies een periode van 1 tot 31 dagen, niet in de toekomst.')
-    await type(byId('pos-import-from'), '2026-12-22')
+    expect(text()).toContain('Kies een periode van 1 tot 92 dagen, niet in de toekomst.')
+
+    await type(byId('pos-period-from'), '2026-11-01')
+    expect(button('Tonen').disabled).toBe(false)
+    expect(button('Omzet ophalen').disabled).toBe(true)
+    expect(text()).toContain('Ophalen kan voor hoogstens 31 dagen tegelijk.')
+    expect(text()).not.toContain('Vandaag is nog niet voorbij')
+
+    await type(byId('pos-period-from'), '2026-12-22')
+    await type(byId('pos-period-to'), '2026-12-23')
     expect(button('Omzet ophalen').disabled).toBe(false)
+    expect(text()).not.toContain('Ophalen kan voor hoogstens')
+    expect(text()).toContain('Vandaag is nog niet voorbij: de omzet van vandaag is nog niet volledig.')
 
     api.importRevenue.mockRejectedValueOnce(new ApiError(429, 'hw_api_rate_limited', 'Even geduld.', { retryAfter: 61 }))
-    await submit(formWith('pos-import-from'))
+    await click(button('Omzet ophalen'))
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('Dit kan eens per minuut per koppeling. Probeer het opnieuw over 1 minuut en 1 seconde.')
   })
 
@@ -249,6 +267,8 @@ describe('PosConnectionPage', () => {
     await mount()
     expect(() => button('Verbinding testen')).toThrow()
     expect(text()).toContain('Deze koppeling staat uit.')
+    expect(() => button('Omzet ophalen')).toThrow()
+    expect(button('Tonen').disabled).toBe(false)
     act(() => root.unmount())
     container.remove()
 
@@ -257,7 +277,8 @@ describe('PosConnectionPage', () => {
     expect(text()).toContain('Kassakoppelingen zitten in de pakketten Plus en Pro.')
     expect(() => button('Bewerken')).toThrow()
     expect(text()).not.toContain('Omzet ophalen')
-    expect(text()).toContain('Opgehaalde omzet')
+    expect(text()).not.toContain('Deze koppeling staat uit.')
+    expect(button('Tonen').disabled).toBe(false)
     expect(text()).toContain('Nog geen omzet opgehaald in deze periode.')
   })
 
@@ -268,12 +289,14 @@ describe('PosConnectionPage', () => {
     expect(container.querySelector('a.back-link')?.getAttribute('href')).toBe('/kassa')
   })
 
-  it('andere periode voor het omzetoverzicht', async () => {
+  it('andere periode tonen (tot 92 dagen) zonder op te halen', async () => {
     api.connections.mockResolvedValueOnce(overview())
     await mount()
-    await type(byId('pos-revenue-from'), '2026-11-01')
-    await type(byId('pos-revenue-to'), '2026-11-30')
-    await submit(formWith('pos-revenue-from'))
-    expect(api.revenue).toHaveBeenLastCalledWith(5, { from: '2026-11-01', to: '2026-11-30' }, expect.any(AbortSignal))
+    await type(byId('pos-period-from'), '2026-10-01')
+    await type(byId('pos-period-to'), '2026-11-30')
+    await submit(formWith('pos-period-from'))
+    expect(api.revenue).toHaveBeenLastCalledWith(5, { from: '2026-10-01', to: '2026-11-30' }, expect.any(AbortSignal))
+    expect(api.importRevenue).not.toHaveBeenCalled()
+    expect(text()).toContain('1 oktober 2026 t/m 30 november 2026')
   })
 })

@@ -76,13 +76,11 @@ export function PosConnectionPage() {
   const [credentials, setCredentials] = useState<Record<string, string>>({})
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
-  const [importFrom, setImportFrom] = useState(shiftDay(yesterday, -6))
-  const [importTo, setImportTo] = useState(yesterday)
+  // Eén periode voor tonen én ophalen: standaard de 7 dagen t/m gisteren.
+  const [periodFrom, setPeriodFrom] = useState(shiftDay(yesterday, -6))
+  const [periodTo, setPeriodTo] = useState(yesterday)
+  const [revenuePeriod, setRevenuePeriod] = useState({ from: shiftDay(yesterday, -6), to: yesterday })
   const [importResult, setImportResult] = useState<PosImportResult | null>(null)
-
-  const [revenueFrom, setRevenueFrom] = useState(shiftDay(today, -13))
-  const [revenueTo, setRevenueTo] = useState(today)
-  const [revenuePeriod, setRevenuePeriod] = useState({ from: shiftDay(today, -13), to: today })
   const [revenue, setRevenue] = useState<RevenueLoad>({ kind: 'loading' })
   const [revenueKey, setRevenueKey] = useState(0)
 
@@ -261,34 +259,35 @@ export function PosConnectionPage() {
       .finally(() => finish(controller))
   }
 
-  const importDays = periodDays(importFrom, importTo)
-  const importInvalid = importDays === 0 || importDays > MAX_IMPORT_DAYS || importTo > today
+  const days = periodDays(periodFrom, periodTo)
+  const periodInvalid = days === 0 || days > MAX_REVENUE_DAYS || periodTo > today
+  const importTooLong = !periodInvalid && days > MAX_IMPORT_DAYS
+  const includesToday = !periodInvalid && periodTo === today
 
-  const runImport = (event: FormEvent) => {
+  const showRevenue = (event: FormEvent) => {
     event.preventDefault()
-    if (importInvalid) return
+    if (periodInvalid) return
+    setImportResult(null)
+    setRevenuePeriod({ from: periodFrom, to: periodTo })
+  }
+
+  const runImport = () => {
+    if (periodInvalid || importTooLong) return
+    const period = { from: periodFrom, to: periodTo }
     const controller = start('import')
     setImportResult(null)
     posApi
-      .importRevenue(connection.id, { from: importFrom, to: importTo }, controller.signal)
+      .importRevenue(connection.id, period, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return
         setConnection(result.connection)
         setImportResult(result)
-        setRevenueKey((k) => k + 1)
+        setRevenuePeriod(period) // nieuw object: de lijst van deze periode wordt opnieuw geladen
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) showError(err, 'De omzet kon niet worden opgehaald.')
       })
       .finally(() => finish(controller))
-  }
-
-  const revenueDays = periodDays(revenueFrom, revenueTo)
-  const revenueInvalid = revenueDays === 0 || revenueDays > MAX_REVENUE_DAYS || revenueTo > today
-
-  const showRevenue = (event: FormEvent) => {
-    event.preventDefault()
-    if (!revenueInvalid) setRevenuePeriod({ from: revenueFrom, to: revenueTo })
   }
 
   return (
@@ -403,86 +402,59 @@ export function PosConnectionPage() {
         </section>
       )}
 
-      {usable && (
-        <section className="card">
-          <h2>Omzet ophalen</h2>
-          {active ? (
-            <form className="form" onSubmit={runImport} noValidate>
-              <p className="muted small">Haal omzet op voor een periode van hoogstens {MAX_IMPORT_DAYS} dagen, bijvoorbeeld na het koppelen. Dagen die je zelf hebt ingevoerd, blijven ongewijzigd.</p>
-              <div className="form-grid">
-                <label className="field" htmlFor="pos-import-from">
-                  <span>Van</span>
-                  <input id="pos-import-from" type="date" max={today} value={importFrom} onChange={(e) => setImportFrom(e.target.value)} />
-                </label>
-                <label className="field" htmlFor="pos-import-to">
-                  <span>Tot en met</span>
-                  <input id="pos-import-to" type="date" max={today} value={importTo} onChange={(e) => setImportTo(e.target.value)} />
-                </label>
-              </div>
-              {importInvalid && <FieldError message={`Kies een periode van 1 tot ${MAX_IMPORT_DAYS} dagen, niet in de toekomst.`} />}
-              <div className="button-row">
-                <button className="button button-primary" type="submit" disabled={busy === 'import' || importInvalid}>
-                  {busy === 'import' ? 'Omzet ophalen…' : 'Omzet ophalen'}
-                </button>
-              </div>
-            </form>
-          ) : (
-            <p className="muted">Deze koppeling staat uit. Zet hem aan in het overzicht om omzet op te halen.</p>
-          )}
-          {importResult && <ImportSummary result={importResult} />}
-        </section>
-      )}
-
       <section className="card">
-        <h2>Opgehaalde omzet</h2>
+        <h2>Omzet</h2>
         <form className="form" onSubmit={showRevenue} noValidate>
+          <p className="muted small">
+            {usable && active
+              ? `Kies een periode en toon de opgehaalde omzet, of haal de omzet van die periode (hoogstens ${MAX_IMPORT_DAYS} dagen) opnieuw op bij de kassa. Dagen die je zelf hebt ingevoerd, blijven ongewijzigd.`
+              : 'Kies een periode om de opgehaalde omzet te tonen.'}
+          </p>
           <div className="form-grid">
-            <label className="field" htmlFor="pos-revenue-from">
+            <label className="field" htmlFor="pos-period-from">
               <span>Van</span>
-              <input id="pos-revenue-from" type="date" max={today} value={revenueFrom} onChange={(e) => setRevenueFrom(e.target.value)} />
+              <input id="pos-period-from" type="date" max={today} value={periodFrom} onChange={(e) => setPeriodFrom(e.target.value)} />
             </label>
-            <label className="field" htmlFor="pos-revenue-to">
+            <label className="field" htmlFor="pos-period-to">
               <span>Tot en met</span>
-              <input id="pos-revenue-to" type="date" max={today} value={revenueTo} onChange={(e) => setRevenueTo(e.target.value)} />
+              <input id="pos-period-to" type="date" max={today} value={periodTo} onChange={(e) => setPeriodTo(e.target.value)} />
             </label>
           </div>
-          {revenueInvalid && <FieldError message={`Kies een periode van 1 tot ${MAX_REVENUE_DAYS} dagen, niet in de toekomst.`} />}
+          {periodInvalid && <FieldError message={`Kies een periode van 1 tot ${MAX_REVENUE_DAYS} dagen, niet in de toekomst.`} />}
+          {usable && active && importTooLong && <p className="muted small">Ophalen kan voor hoogstens {MAX_IMPORT_DAYS} dagen tegelijk. Kies een kortere periode om omzet op te halen.</p>}
+          {usable && active && includesToday && <p className="muted small">Vandaag is nog niet voorbij: de omzet van vandaag is nog niet volledig.</p>}
           <div className="button-row">
-            <button className="button button-secondary" type="submit" disabled={revenueInvalid}>
+            <button className="button button-secondary" type="submit" disabled={periodInvalid}>
               Tonen
             </button>
+            {usable && active && (
+              <button className="button button-primary" type="button" onClick={runImport} disabled={busy === 'import' || periodInvalid || importTooLong}>
+                {busy === 'import' ? 'Omzet ophalen…' : 'Omzet ophalen'}
+              </button>
+            )}
           </div>
+          {usable && !active && <p className="muted small">Deze koppeling staat uit. Zet hem aan in het overzicht om omzet op te halen.</p>}
         </form>
+        {importResult && <ImportNotice result={importResult} />}
+        <p className="muted small">
+          {formatDay(revenuePeriod.from)} t/m {formatDay(revenuePeriod.to)}
+        </p>
         <RevenueList state={revenue} onRetry={() => setRevenueKey((k) => k + 1)} />
       </section>
     </main>
   )
 }
 
-function ImportSummary({ result }: { result: PosImportResult }) {
+/** Korte melding na het ophalen; de syncstatus per dag staat in de lijst eronder. */
+function ImportNotice({ result }: { result: PosImportResult }) {
+  const count = `${result.imported} ${result.imported === 1 ? 'dag' : 'dagen'} opgehaald`
   const failedDay = result.days.find((day) => !day.ok)
   return (
-    <div className="stack pos-import-result" aria-live="polite">
-      <p className={`alert ${result.ok ? 'alert-success' : 'alert-error'}`} role={result.ok ? 'status' : 'alert'}>
-        {result.ok
-          ? `${result.imported} ${result.imported === 1 ? 'dag' : 'dagen'} opgehaald.`
-          : `${result.imported} ${result.imported === 1 ? 'dag' : 'dagen'} opgehaald; daarna gestopt: ${failedDay?.error?.message ?? 'onbekende fout'}`}
-      </p>
-      <ul className="list">
-        {result.days.map((day) => (
-          <li key={day.date} className="stack-tight pos-import-day">
-            <strong>{formatDay(day.date)}</strong>
-            {day.ok ? (
-              <SyncStatus status={day.sync_status} label={day.sync_status_label} />
-            ) : (
-              <span className="pos-sync">
-                <span className="badge tone-red">Mislukt</span> <small>{day.error?.message}</small>
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <p className={`alert ${result.ok ? 'alert-success' : 'alert-error'} pos-import-result`} role={result.ok ? 'status' : 'alert'}>
+      {result.ok
+        ? `${count}.`
+        : `${count}; gestopt bij ${failedDay ? formatDay(failedDay.date) : 'een dag'}: ${failedDay?.error?.message ?? 'onbekende fout'}`}
+    </p>
   )
 }
 
