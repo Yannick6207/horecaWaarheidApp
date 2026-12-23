@@ -1115,14 +1115,40 @@ a.button {
 /* ---------- Contracten ---------- */
 
 .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: -0.25rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.25rem;
+  border-radius: 8px;
   color: var(--muted);
   font-weight: 600;
   text-decoration: none;
   justify-self: start;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.back-link-icon {
+  flex: none;
+  transition: transform 0.15s ease;
 }
 
 .back-link:hover {
   color: var(--text);
+  background-color: var(--neutral-bg);
+}
+
+.back-link:hover .back-link-icon {
+  transform: translateX(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .back-link,
+  .back-link-icon {
+    transition: none;
+  }
 }
 
 .contract-row {

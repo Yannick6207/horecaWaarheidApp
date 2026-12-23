@@ -9,6 +9,7 @@ import { saveExport } from '../native/saveExport'
 import { getPlatform } from '../platform'
 import { UpgradeLink } from '../components/UpgradeLink'
 import { MOBILE_NOTICES, purchaseErrorText, purchaseNoticeText } from '../native/purchaseLinks'
+import { BackLink } from '../components/BackLink'
 
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; options: ExportOptions }
 
@@ -101,7 +102,7 @@ export function ExportPage() {
   if (load.kind === 'loading') {
     return (
       <main className="content">
-        <BackLink />
+        <ReportsBackLink />
         <FullPageSpinner label="Exportopties laden…" />
       </main>
     )
@@ -110,7 +111,7 @@ export function ExportPage() {
   if (load.kind === 'error') {
     return (
       <main className="content">
-        <BackLink />
+        <ReportsBackLink />
         <section className="card">
           <p className="alert alert-error" role="alert">
             {load.message}
@@ -128,7 +129,7 @@ export function ExportPage() {
   if (!selection || options.formats.length === 0 || options.periods.length === 0) {
     return (
       <main className="content">
-        <BackLink />
+        <ReportsBackLink />
         <div className="page-header">
           <h1>Exporteren</h1>
         </div>
@@ -195,7 +196,7 @@ export function ExportPage() {
 
   return (
     <main className="content">
-      <BackLink />
+      <ReportsBackLink />
       <div className="page-header">
         <h1>Exporteren</h1>
       </div>
@@ -303,11 +304,11 @@ export function ExportPage() {
   )
 }
 
-function BackLink() {
+function ReportsBackLink() {
   return (
-    <Link className="back-link" to="/rapporten">
-      ← Rapporten
-    </Link>
+    <BackLink to="/rapporten">
+      Rapporten
+    </BackLink>
   )
 }
 

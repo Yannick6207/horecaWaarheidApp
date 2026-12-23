@@ -6,6 +6,7 @@ import { FullPageSpinner } from '../components/FullPageSpinner'
 import { sitePage } from '../config'
 import { isSiteUrl, openExternal } from '../native/openExternal'
 import { canShowPurchaseOptions } from '../native/purchaseLinks'
+import { BackLink } from '../components/BackLink'
 
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; plans: PlansOverview; addons: AddonsOverview }
 
@@ -56,9 +57,9 @@ function Plans() {
 
   const header = (
     <>
-      <Link className="back-link" to="/abonnement">
-        ← Mijn abonnement
-      </Link>
+      <BackLink to="/abonnement">
+        Mijn abonnement
+      </BackLink>
       <div className="page-header">
         <h1>Pakketten</h1>
       </div>

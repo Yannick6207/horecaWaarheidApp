@@ -8,6 +8,7 @@ import { endDateLabel, statusTone } from '../lib/contracts'
 import type { ContractsLocationState } from './ContractsPage'
 import { UpgradeLink } from '../components/UpgradeLink'
 import { CONTRACT_LIMIT_HINT, purchaseErrorText, withPlanHint } from '../native/purchaseLinks'
+import { BackLink } from '../components/BackLink'
 
 /** Zo vaak de status opvragen zolang de analyse loopt, net als de website. */
 export const STATUS_POLL_MS = 2500
@@ -140,9 +141,9 @@ export function ContractDetailPage() {
 
   return (
     <main className="content">
-      <Link className="back-link" to="/contracten">
-        ← Contracten
-      </Link>
+      <BackLink to="/contracten">
+        Contracten
+      </BackLink>
 
       {load.kind === 'loading' && <FullPageSpinner label="Contract laden…" />}
 

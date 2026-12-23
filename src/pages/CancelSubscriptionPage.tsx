@@ -5,6 +5,7 @@ import { subscriptionApi, type CancelConfirmation, type CancelPreview } from '..
 import { FieldError } from '../components/FieldError'
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import type { SubscriptionLocationState } from './SubscriptionPage'
+import { BackLink } from '../components/BackLink'
 
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; preview: CancelPreview }
 
@@ -53,9 +54,9 @@ export function CancelSubscriptionPage() {
 
   const header = (
     <>
-      <Link className="back-link" to="/abonnement">
-        ← Mijn abonnement
-      </Link>
+      <BackLink to="/abonnement">
+        Mijn abonnement
+      </BackLink>
       <div className="page-header">
         <h1>Abonnement opzeggen</h1>
       </div>
