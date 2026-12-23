@@ -875,6 +875,13 @@ a.button {
     padding: 1.25rem 1rem;
     border-top: 0;
     border-right: 1px solid var(--border);
+    /* Past het menu niet (laag scherm, ingezoomd), dan scrolt de zijbalk zelf. */
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .layout-nav > * {
+    flex-shrink: 0;
   }
 
   .layout-nav ul {
@@ -905,6 +912,26 @@ a.button {
 
   .nav-link.active {
     background: var(--primary-soft);
+  }
+}
+
+/* Lage schermen: compactere zijbalk, zodat er meer zonder scrollen past. */
+@media (min-width: 900px) and (max-height: 820px) {
+  .layout-nav {
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+  }
+
+  .layout-nav-logo {
+    width: 96px;
+  }
+
+  .layout-nav ul {
+    gap: 0.1rem;
+  }
+
+  .nav-link {
+    padding: 0.45rem 0.75rem;
   }
 }
 
