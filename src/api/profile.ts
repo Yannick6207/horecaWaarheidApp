@@ -16,7 +16,7 @@ export interface ProfileField {
   key: string
   label: string
   kind: ProfileFieldKind
-  /** Opgeslagen waarde, bijv. "€ 18.000". */
+  /** Opgeslagen waarde, bijv. "€ 18.000"; leeg als het veld niet is ingevuld (geen demowaarde). */
   value: string
   /** Waarde voor het invoerveld, bijv. "18000". */
   edit_value: string
@@ -24,6 +24,8 @@ export interface ProfileField {
   display_value: string
   options: { key: string; label: string }[]
   maxlength: number | null
+  /** Grijs voorbeeld in het lege invoerveld, bijv. "Bijv. Arnhem"; nooit een waarde. */
+  placeholder: string
 }
 
 export interface GuidelineScale {
@@ -72,7 +74,7 @@ const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) 
 function normalize(data: ProfileOverview): ProfileOverview {
   return {
     ...data,
-    fields: list<ProfileField>(data.fields).map((field) => ({ ...field, options: list(field.options) })),
+    fields: list<ProfileField>(data.fields).map((field) => ({ ...field, options: list(field.options), placeholder: field.placeholder ?? '' })),
     guidelines: {
       type: data.guidelines?.type ?? '',
       type_label: data.guidelines?.type_label ?? '',

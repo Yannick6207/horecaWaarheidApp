@@ -267,10 +267,12 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 - **Bestanden:** `includes/shortcodes-profile.php` (`hw_profile_fields`, `hw_get_profile_values`, `hw_save_profile_values`, `hw_profile_guideline_rows`, `hw_profile_latest_kpi_values`), `assets/css/pages/profile-account.css`.
 - **In:** `bedrijfsnaam`, `kvk_nummer` (8 cijfers), `branche`, `horecatype` (restaurant/cafe/lunchroom/hotel/fastfood), `plaats`, `aantal_medewerkers`, `gemiddelde_maandomzet`, `doel_winstpercentage`.
 - **Uit:** de opgeslagen waarden (als user meta `hw_*`), veldfouten en richtlijnrijen (KPI, grens, huidige waarde, status).
-- **Validatie:** geen cijfers in tekstvelden, KVK van 8 cijfers, bedrag ≥ 0, percentage tussen 0 en 100.
+- **Validatie:** geen cijfers in tekstvelden, KVK van 8 cijfers, bedrag ≥ 0, percentage tussen 0 en 100. Verplicht: bedrijfsnaam en horecatype; maandomzet en doelpercentage mogen sinds plugin f72f868 leeg blijven.
+- **Lege velden (sinds plugin f72f868, open vraag 13a):** geen demowaarden meer; een leeg veld blijft leeg met een voorbeeld als placeholder (`placeholder` in `hw_profile_fields()`), en de weergave zegt "Niet ingevuld". Alleen het horecatype heeft `restaurant` als standaardkeuze. Al opgeslagen (demo)waarden blijven staan.
+- **Richtlijnen (open vraag 13b):** over de nieuwste invoerweek op invoerdatum (`hw_profile_latest_financial_entry()`), niet over de laatst aangemaakte post.
 - **Aanroep nu:** formulier-post, nonce `hw_save_profile`.
 - **Bearer-endpoint:** **ja** (stap 9), alleen Bearer (`includes/api/api-routes-profile.php`):
-  - `GET /profile`: `fields` in de volgorde van de website (key, label, kind, `value`, `edit_value` via `hw_profile_edit_value()`, `display_value`, `options` bij het horecatype, `maxlength`) en `guidelines` uit `hw_profile_guideline_rows()` (type, type_label, `has_latest_entry`, per KPI de richtlijn, huidige waarde, verschil, status, tone, uitleg en de schaal van de meter, zodat de app niets herberekent)
+  - `GET /profile`: `fields` in de volgorde van de website (key, label, kind, `value`, `edit_value` via `hw_profile_edit_value()`, `display_value`, `options` bij het horecatype, `maxlength`, `placeholder`) en `guidelines` uit `hw_profile_guideline_rows()` (type, type_label, `has_latest_entry`, per KPI de richtlijn, huidige waarde, verschil, status, tone, uitleg en de schaal van de meter, zodat de app niets herberekent)
   - `POST /profile`: opslaan via `hw_save_profile_values()`; 200 met het bijgewerkte profiel en `message`, 400 `hw_profile_invalid` met een melding per veld in `data.fields`
   - **Afwijkend:** POST in plaats van PUT vanwege de CORS-regels. Een ontbrekend veld telt als leeg, net als in het websiteformulier (de app stuurt altijd alle velden).
   - Test: `tests/api-profile-smoke.php` (vergelijkt de opgeslagen meta en de richtlijnen met de websitefuncties).
@@ -518,6 +520,7 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
     - (d) De bedragen worden opgeslagen als tekst met een **harde spatie** na het euroteken ("€ 25.000"); de API geeft die zo door in `value` en `display_value`.
 
     **Besluit (23-12-2026):** (a) Lege velden blijven leeg, met het voorbeeld als placeholder; opgeslagen waarden blijven ongemoeid. (b) De richtlijnen gaan over de nieuwste invoerweek (sorteren op invoerdatum, zoals bij open vraag 10). (c) Backslash repareren (`wp_slash()` vóór `update_user_meta()`). (d) Laten zoals het is.
+    **Gebouwd (23-12-2026):** a-c in plugin f72f868 en de app (placeholder in de invoervelden). Gevolg van (a): maandomzet en doelpercentage zijn niet meer verplicht (voorheen altijd gevuld door de demowaarde). (c) Een backslash blijft nu staan, op de website en in de app.
 
 14. **Opvallend in de bestaande instellingenlogica (stap 10, niet aangepast).** De API geeft en bewaart hetzelfde als de website. Wil je dat ik hier iets aan doe?
     - (a) **"Sessie verloopt na"** wordt nergens toegepast (zie open vraag 5). Op de website belooft de pagina iets wat niet gebeurt. Toepassen (bijv. via `auth_cookie_expiration` of een controle op de laatste activiteit), of de keuze weghalen?

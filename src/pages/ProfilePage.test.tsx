@@ -24,6 +24,7 @@ const field = (key: string, label: string, value: string, extra: Partial<Profile
   display_value: value,
   options: [],
   maxlength: null,
+  placeholder: '',
   ...extra,
 })
 
@@ -59,7 +60,7 @@ const profile: ProfileOverview = {
         { key: 'cafe', label: 'Cafe' },
       ],
     }),
-    field('plaats', 'Plaats', 'Arnhem'),
+    field('plaats', 'Plaats', '', { placeholder: 'Bijv. Arnhem' }),
     field('gemiddelde_maandomzet', 'Gemiddelde maandomzet', '€ 18.000', { kind: 'money', edit_value: '18000' }),
   ],
   guidelines: {
@@ -158,7 +159,7 @@ describe('ProfilePage', () => {
     await flush()
 
     const details = Array.from(container.querySelectorAll('.profile-details > div')).map((d) => norm(d.textContent))
-    expect(details).toEqual(['BedrijfsnaamHorecawaarheid Demo', 'KVK-nummerNiet ingevuld', 'HorecatypeRestaurant', 'PlaatsArnhem', 'Gemiddelde maandomzet€ 18.000'])
+    expect(details).toEqual(['BedrijfsnaamHorecawaarheid Demo', 'KVK-nummerNiet ingevuld', 'HorecatypeRestaurant', 'PlaatsNiet ingevuld', 'Gemiddelde maandomzet€ 18.000'])
     expect(text()).toContain('Restaurant richtlijnen op basis van je laatste invoer.')
 
     const cards = container.querySelectorAll('.guideline')
@@ -191,6 +192,9 @@ describe('ProfilePage', () => {
     expect(input('gemiddelde_maandomzet').inputMode).toBe('decimal')
     expect(input('kvk_nummer').maxLength).toBe(8)
     expect(input('kvk_nummer').inputMode).toBe('numeric')
+    expect(input('plaats').value).toBe('')
+    expect(input('plaats').placeholder).toBe('Bijv. Arnhem')
+    expect(input('kvk_nummer').hasAttribute('placeholder')).toBe(false)
     expect(input('horecatype').tagName).toBe('SELECT')
 
     await type(input('plaats'), 'Zwolle')
@@ -237,7 +241,7 @@ describe('ProfilePage', () => {
 
     expect(api.save).not.toHaveBeenCalled()
     expect(container.querySelector('form')).toBeNull()
-    expect(text()).toContain('PlaatsArnhem')
+    expect(text()).toContain('PlaatsNiet ingevuld')
   })
 
   it('lege status zonder velden', async () => {
