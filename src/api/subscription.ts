@@ -61,9 +61,9 @@ export interface SubscriptionDetails {
   source_label: string
   amount_cents: number
   /**
-   * "Prijs per maand": wat de klant werkelijk betaalt (open vraag 15d), de
-   * laatste betaalde termijn, anders het bedrag van het abonnement, anders de
-   * pakketprijs.
+   * "Prijs per maand": wat Mollie de volgende keer afschrijft (open vraag 15d,
+   * besluit 23-12-2026): het bedrag van het abonnement, anders de laatste
+   * betaalde termijn, anders de pakketprijs.
    */
   amount_label: string
   /** Waar amount_* vandaan komt; ontbreekt bij een oudere server. */
