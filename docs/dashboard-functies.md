@@ -497,6 +497,8 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
     - (d) De **betrouwbaarheid** van de inzichten (92%, 86%, 78% en 81%) en op de exportkaarten de **grootte** (248 KB, 312 KB, 212 KB) en **"Gedeeld met: Boekhouder/Intern"** zijn vaste waarden, geen gemeten cijfers. De app toont ze niet.
     - (e) De verandering van de **winstmarge** staat er als "+6,7%", maar het is een verschil in procentpunten (van 13,3% naar 20,0%). "+6,7 procentpunt" zou duidelijker zijn.
 
+    **Besluit (23-12-2026):** (a) "Opnieuw genereren" en "Verwijder" weghalen. (b) Het label van het kosteninzicht volgt de toestand (alleen "risico" als de kosten echt oplopen), op de website en in de app. (c) Ook de website toont "Geen invoer" voor een periode zonder invoer. (d) Betrouwbaarheid, bestandsgrootte en "Gedeeld met" weghalen op de website. (e) Laten zoals het is.
+
 12. **Opvallend in de bestaande exportlogica (stap 8, niet aangepast).** De API geeft dezelfde bestanden als de website. Wil je dat ik hier iets aan doe?
     - (a) De **exportknoppen op de rapportpagina** sturen `hw_report_period`/`hw_report_anchor` mee, maar de export gebruikt `current_<periode>`. De gekozen periode (bijv. november) wordt dus genegeerd; je krijgt de huidige maand.
     - (b) De **Excel-export** is een HTML-tabel met de extensie `.xls`. Excel waarschuwt bij het openen, en Numbers en Google Sheets openen hem mogelijk niet goed.
@@ -504,11 +506,15 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
     - (d) Een titel die met `=`, `+`, `-` of `@` begint, kan in Excel als **formule** worden uitgevoerd (CSV-injectie).
     - (e) De pagina **Export-instellingen** kent 5 periodes, de export accepteert er 7 (ook `current_quarter` en `current_year`, met dezelfde grenzen als `quarter` en `year`). De app toont de 5 en zet een opgeslagen `current_quarter`/`current_year` om naar `quarter`/`year`.
 
+    **Besluit (23-12-2026):** (a) De export gebruikt de gekozen periode en het ankerpunt van het rapport; `GET /exports` krijgt ook `anchor`. (b) Een echte `.xlsx` in plaats van een HTML-tabel. (c) HTML-entiteiten omzetten naar gewone tekens en (d) cellen die met `=`, `+`, `-` of `@` beginnen een apostrof ervoor (CSV-injectie). (e) Laten zoals het is.
+
 13. **Opvallend in de bestaande profiellogica (stap 9, niet aangepast).** De API geeft en bewaart hetzelfde als de website. Wil je dat ik hier iets aan doe?
     - (a) Een leeg veld toont een **standaardwaarde** alsof het de eigen gegevens zijn: "Horecawaarheid Demo", Restaurant / horeca, Arnhem, 12 medewerkers, € 18.000 maandomzet en 30% doel. Wie zonder te kijken op opslaan drukt, bewaart die waarden ook.
     - (b) De **KPI-richtlijnen** gaan over de week van de laatst *aangemaakte* invoer (`hw_get_latest_post_for_user()` sorteert op postdatum; `hw_calculate_financials()` telt daarna de dagomzet en weekkosten van die week op). Voer je achteraf een oudere week in, dan tonen de richtlijnen die oudere week in plaats van de nieuwste. Hetzelfde soort verschil als bij open vraag 10.
     - (c) Een **backslash** in een tekstveld verdwijnt bij opslaan: `hw_save_profile_values()` doet `wp_unslash()` en `update_user_meta()` doet dat nog een keer. Op de website en in de app.
     - (d) De bedragen worden opgeslagen als tekst met een **harde spatie** na het euroteken ("€ 25.000"); de API geeft die zo door in `value` en `display_value`.
+
+    **Besluit (23-12-2026):** (a) Lege velden blijven leeg, met het voorbeeld als placeholder; opgeslagen waarden blijven ongemoeid. (b) De richtlijnen gaan over de nieuwste invoerweek (sorteren op invoerdatum, zoals bij open vraag 10). (c) Backslash repareren (`wp_slash()` vóór `update_user_meta()`). (d) Laten zoals het is.
 
 14. **Opvallend in de bestaande instellingenlogica (stap 10, niet aangepast).** De API geeft en bewaart hetzelfde als de website. Wil je dat ik hier iets aan doe?
     - (a) **"Sessie verloopt na"** wordt nergens toegepast (zie open vraag 5). Op de website belooft de pagina iets wat niet gebeurt. Toepassen (bijv. via `auth_cookie_expiration` of een controle op de laatste activiteit), of de keuze weghalen?
@@ -517,12 +523,16 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
     - (d) Zonder opgeslagen frequentie toont de pagina (en de app) **"Wekelijks overzicht"**, maar `hw_maybe_send_kpi_warning_email()` stuurt dan juist **direct** (lege waarde telt als direct). Pas na de eerste keer opslaan geldt Wekelijks echt, en dan krijgt de gebruiker geen mail meer (zie c).
     - (e) De toelichting bij **Loginmeldingen per e-mail** op de website ("Bewaar je voorkeur om bij nieuwe aanmeldingen een waarschuwing te ontvangen.") klinkt alsof er alleen een voorkeur wordt bewaard; de mail wordt wel echt verstuurd. De app zegt: "Ontvang een waarschuwing per e-mail bij elke nieuwe aanmelding, ook in de app."
 
+    **Besluit (23-12-2026):** (a) Echt toepassen op de website: na de gekozen tijd zonder activiteit uitloggen (controle op de laatste activiteit). De app toont de instelling nog steeds niet en app-tokens blijven zoals ze zijn (besluit open vraag 5). (b) De schakelaars Contractmeldingen en Nieuwe adviezen weghalen (website en app). (c, d) Alleen "Direct": Dagelijks en Wekelijks weghalen, standaard Direct, en wie Dagelijks/Wekelijks had opgeslagen krijgt weer mail. (e) De websitetekst wordt gelijk aan die van de app.
+
 15. **Opvallend in de bestaande abonnementslogica (stap 11, niet aangepast).** De API geeft dezelfde gegevens als de website; alleen opnieuw opzeggen weigert de API (409). Wil je dat ik hier iets aan doe?
     - (a) Zonder betaald abonnement (bijv. Free) geeft `hw_cancel_user_subscription()` "niets opgezegd" terug, maar `hw_handle_subscription_cancel` stuurt toch door naar Mijn abonnement met de melding "opgezegd" en een **lege datum**. Normaal komt niemand daar, want de opzegpagina toont dan geen formulier; alleen met een oud of zelfgemaakt formulier.
     - (b) Een **al opgezegd** abonnement kan op de website **opnieuw opgezegd** worden: `hw_get_active_paid_subscription()` vindt het nog (status `pending_cancel`), dus de opzegpagina toont het formulier weer. Opnieuw opzeggen stuurt een nieuwe bevestigingsmail en overschrijft de eerste reden en toelichting.
     - (c) **Mijn abonnement bekijken** maakt gegevens aan: `hw_ensure_user_subscription_history()` maakt zo nodig betaalrecords, facturen en factuurmails aan en kan Mollie aanroepen om de laatste betaling te synchroniseren. `GET /subscription` doet dat dus ook, bij elke keer dat de app het scherm opent. Een GET die schrijft en mails kan sturen, is onverwacht.
     - (d) **"Prijs per maand"** komt uit de pakketconfiguratie (`hw_user_subscription_summary()`), niet uit wat de klant werkelijk betaalt. Met korting of een oude prijs klopt het niet: in de test staat er € 64,95 tegenover een betaling van € 49,00.
     - (e) Na de opzegbevestiging toont de website **"blijft actief tot"** met de datum uit het abonnement (`hw_subscription_cancel_effective_at()`), niet uit de redirect (`hw_subscription_active_until` wordt niet gelezen). Is die datum leeg, dan staat er een lege datum (samen met (a)).
+
+    **Besluit (23-12-2026):** (a, e) De juiste melding tonen ("geen betaald abonnement om op te zeggen"), en de datum alleen als die er is. (b) Opnieuw opzeggen blokkeren, zoals de API: "al opgezegd, blijft actief tot …" zonder formulier. (c) Het herstel en de synchronisatie bij bekijken hooguit eens per 10 minuten per gebruiker (transient); geldt ook voor 16a. (d) Het werkelijk betaalde bedrag tonen (laatste betaalde termijn of het Mollie-abonnement), met de pakketprijs alleen als terugval.
 
 16. **Opvallend bij pakketten en extra capaciteit (stap 12, niet aangepast).** De API geeft dezelfde gegevens als de website. Wil je dat ik hier iets aan doe?
     - (a) **Extra capaciteit bekijken kan Mollie aanroepen:** `hw_capacity_addon_active_user_orders()` roept `hw_maybe_recover_capacity_addon_recurring()` aan, die voor een extra gebruiker zonder Mollie-abonnement (na 10 minuten) alsnog een abonnement bij Mollie aanmaakt. Dat gebeurt bij Mijn abonnement, het tegoedblok op het dashboard en dus ook bij `GET /subscription/addons`. Zelfde soort punt als open vraag 15c.
@@ -551,3 +561,5 @@ Elke stap volgt de afgesproken werkwijze: endpoint → smoke-test in `tests/` �
 
       Opgemerkt (niet aangepast): in de browser en Tauri staat bij `hw_chat_monthly_limit_reached` geen knop "Bekijk abonnementen", terwijl de tekst wel "Upgrade je abonnement" zegt (de knop staat alleen bij de twee `…_subscription_required`-codes). Zo was het al vóór deze stap.
     - (e) De pakketkaarten op de website tonen alleen de **eerste zeven functies**. Bij Pro (19 functies) vallen o.a. Excel- en JSON-export, prioriteit support en bulk-upload weg, terwijl dat juist de verschillen met Plus zijn. De app doet hetzelfde.
+
+    **Besluit (23-12-2026):** (a) Zie 15c: hooguit eens per 10 minuten per gebruiker. (b) Overal de Nederlandse labels (Analyses, Opslag, AI-chat) en "7 van 10 resterend". (c) Een al gestopte extra gebruiker geeft "is al opgezegd" zonder Mollie-aanroep, plus een rate limit per gebruiker. (e) Alle functies tonen: de eerste 7 en "+N meer" om uit te klappen, op de website en in de app.
