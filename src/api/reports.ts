@@ -47,7 +47,7 @@ export interface ReportRow {
   winstmarge: number | null
   personeelskosten: number | null
   inkoopkosten: number | null
-  /** Sterk, Gezond, Risico of Geen data (tekst van de website). */
+  /** Sterk, Gezond, Risico of (zonder invoer) Geen invoer: tekst van de website. */
   status: string
 }
 
@@ -60,7 +60,6 @@ export interface ReportInsight {
   title: string
   text: string
   details: string
-  confidence: number
 }
 
 export interface ReportAnchor {

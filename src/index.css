@@ -964,6 +964,22 @@ a.button {
   opacity: 0.75;
 }
 
+.chat-bubble-internal {
+  align-self: stretch;
+  max-width: none;
+  background: var(--orange-bg);
+  border-style: dashed;
+}
+
+.chat-bubble-system {
+  align-self: center;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
 .chat-bubble-pending {
   opacity: 0.7;
 }
@@ -1561,4 +1577,11 @@ a.button {
   border: 1px solid var(--border);
   border-radius: 10px;
   font-size: 0.9rem;
+}
+
+/* ---------- Notities (backoffice) ---------- */
+
+.notes-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

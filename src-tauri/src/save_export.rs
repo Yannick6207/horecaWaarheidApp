@@ -61,6 +61,7 @@ fn filter_for(name: &str) -> Option<(&'static str, &'static str)> {
     let ext = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
     match ext.as_str() {
         "pdf" => Some(("PDF", "pdf")),
+        "xlsx" => Some(("Excel", "xlsx")),
         "xls" => Some(("Excel", "xls")),
         "csv" => Some(("CSV", "csv")),
         "json" => Some(("JSON", "json")),
@@ -131,6 +132,7 @@ mod tests {
     fn filter_per_formaat() {
         assert_eq!(filter_for("a.PDF"), Some(("PDF", "pdf")));
         assert_eq!(filter_for("a.xls"), Some(("Excel", "xls")));
+        assert_eq!(filter_for("a.xlsx"), Some(("Excel", "xlsx")));
         assert_eq!(filter_for("a"), None);
     }
 }

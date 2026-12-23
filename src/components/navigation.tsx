@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import type { UserPermissions } from '../api/types'
+import { NO_PERMISSIONS } from '../auth/permissions'
 
 export interface NavItem {
   to: string
@@ -86,6 +88,21 @@ const icons = {
       <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12Z" />
     </svg>
   ),
+  support: (
+    <svg {...iconProps}>
+      <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
+      <rect x="3" y="14" width="4" height="6" rx="1.5" />
+      <rect x="17" y="14" width="4" height="6" rx="1.5" />
+      <path d="M19 20a3 3 0 0 1-3 2h-2" />
+    </svg>
+  ),
+  notes: (
+    <svg {...iconProps}>
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 4V3h6v1" />
+      <path d="m9 12 2 2 4-4M9 17h6" />
+    </svg>
+  ),
   more: (
     <svg {...iconProps}>
       <circle cx="5" cy="12" r="1.5" />
@@ -106,17 +123,40 @@ export const MORE_ITEMS: MoreItem[] = [
 
 export const MORE_PATH = '/meer'
 
-/** De navigatie: onderbalk op de telefoon, zijbalk vanaf 900px. */
-export const NAV_ITEMS: NavItem[] = [
-  { to: '/dashboard', label: 'Dashboard', icon: icons.dashboard },
-  { to: '/invoer', label: 'Invoer', icon: icons.financial },
-  { to: '/contracten', label: 'Contracten', icon: icons.contracts },
-  ...MORE_ITEMS,
-  { to: '/chat', label: 'Assistent', icon: icons.chat },
-  { to: MORE_PATH, label: 'Meer', icon: icons.more, narrowOnly: true },
-]
+/** Backoffice-notities, alleen voor beheerders (permissions.notes), zoals op de website. */
+export const NOTES_ITEM: MoreItem = {
+  to: '/notities',
+  label: 'Notities',
+  icon: icons.notes,
+  wideOnly: true,
+  description: 'Interne taken en notities (alleen beheerders)',
+}
+
+/** Supportpaneel voor beheerders en medewerkers; staat op de plek van de assistent, net als op de website. */
+export const SUPPORT_ITEM: NavItem = { to: '/support', label: 'Support', icon: icons.support }
+const CHAT_ITEM: NavItem = { to: '/chat', label: 'Assistent', icon: icons.chat }
+
+/** De schermen onder "Meer" voor deze gebruiker. */
+export function moreItemsFor(permissions: UserPermissions): MoreItem[] {
+  return permissions.notes ? [...MORE_ITEMS, NOTES_ITEM] : MORE_ITEMS
+}
+
+/** De navigatie voor deze gebruiker: onderbalk op de telefoon, zijbalk vanaf 900px. */
+export function navItemsFor(permissions: UserPermissions): NavItem[] {
+  return [
+    { to: '/dashboard', label: 'Dashboard', icon: icons.dashboard },
+    { to: '/invoer', label: 'Invoer', icon: icons.financial },
+    { to: '/contracten', label: 'Contracten', icon: icons.contracts },
+    ...moreItemsFor(permissions),
+    permissions.support ? SUPPORT_ITEM : CHAT_ITEM,
+    { to: MORE_PATH, label: 'Meer', icon: icons.more, narrowOnly: true },
+  ]
+}
+
+/** De navigatie van een klant. */
+export const NAV_ITEMS: NavItem[] = navItemsFor(NO_PERMISSIONS)
 
 /** Of "Meer" actief is: op /meer en op de schermen die eronder vallen. */
 export function isMorePath(pathname: string): boolean {
-  return [MORE_PATH, ...MORE_ITEMS.map((item) => item.to)].some((path) => pathname === path || pathname.startsWith(`${path}/`))
+  return [MORE_PATH, ...MORE_ITEMS.map((item) => item.to), NOTES_ITEM.to].some((path) => pathname === path || pathname.startsWith(`${path}/`))
 }

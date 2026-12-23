@@ -2,13 +2,17 @@
  * Export en rapport mailen. Endpoints (plugin: includes/api/api-routes-exports.php):
  * - GET  /exports/options  formaten (met available/upgrade_message), periodes,
  *                          sjablonen, standaardkeuzes uit de export-instellingen
- * - GET  /exports?format=&template=&period=&include_*=   het bestand (binair)
+ * - GET  /exports?format=&template=&period=&include_*=&anchor=   het bestand (binair)
  * - POST /exports/mail     de PDF naar het eigen e-mailadres
+ *
+ * anchor: de gekozen periode van het rapportscherm (2026-W48, 2026-11, 2026-Q4
+ * of 2026); de exportperiode ligt dan rond dat anker in plaats van rond vandaag.
  *
  * Zelfde export als op de website. Fouten:
  * - 403 hw_export_feature_required (data.feature, data.upgrade_url)
  * - 429 hw_api_rate_limited: 10 exports per minuut, gedeeld met de website; mailen telt mee
  * - 400 rest_invalid_param bij een ongeldige waarde
+ * - 400 hw_api_invalid_anchor als het anker niet bij de periode past of in de toekomst ligt
  * - 500 hw_export_mail_failed als de mail niet verstuurd kon worden
  */
 import { apiRequest, apiRequestFile } from './client'
@@ -38,6 +42,8 @@ export interface ExportSelection {
   include_financials: boolean
   include_contracts: boolean
   include_advices: boolean
+  /** Gekozen periode van het rapportscherm (bijv. 2026-11); zonder: rond vandaag. */
+  anchor?: string
 }
 
 export interface ExportOptions {
@@ -64,7 +70,8 @@ export interface ExportMailResult {
 
 const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])
 
-const EXTENSIONS: Record<ExportFormat, string> = { pdf: 'pdf', xls: 'xls', csv: 'csv', json: 'json' }
+/** Het formaat heet `xls`, maar de server stuurt een echte .xlsx. */
+const EXTENSIONS: Record<ExportFormat, string> = { pdf: 'pdf', xls: 'xlsx', csv: 'csv', json: 'json' }
 
 /** De query van een export. Het sjabloon telt alleen bij PDF. */
 function exportQuery(selection: ExportSelection, withFormat: boolean): Record<string, string> {
@@ -72,6 +79,7 @@ function exportQuery(selection: ExportSelection, withFormat: boolean): Record<st
   if (withFormat) query.format = selection.format
   if (!withFormat || selection.format === 'pdf') query.template = selection.template
   query.period = selection.period
+  if (selection.anchor) query.anchor = selection.anchor
   query.include_financials = selection.include_financials ? '1' : '0'
   query.include_contracts = selection.include_contracts ? '1' : '0'
   query.include_advices = selection.include_advices ? '1' : '0'
@@ -118,6 +126,7 @@ export const exportsApi = {
       include_financials: selection.include_financials,
       include_contracts: selection.include_contracts,
       include_advices: selection.include_advices,
+      ...(selection.anchor ? { anchor: selection.anchor } : {}),
     }
     return apiRequest<ExportMailResult>('/exports/mail', { method: 'POST', body, signal })
   },

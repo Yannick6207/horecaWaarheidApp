@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/authContext'
 import logo from '../assets/logo.png'
-import { isMorePath, MORE_PATH, NAV_ITEMS, type NavItem } from './navigation'
+import { permissionsOf } from '../auth/permissions'
+import { isMorePath, MORE_PATH, navItemsFor, type NavItem } from './navigation'
 
 const itemClass = (item: NavItem) => (item.wideOnly ? 'nav-item-wide' : item.narrowOnly ? 'nav-item-narrow' : undefined)
 
@@ -28,6 +29,7 @@ export function AppLayout() {
   const name = user?.display_name
   // Op de telefoon staat "Meer" ook aan bij de schermen die eronder vallen.
   const moreActive = isMorePath(pathname)
+  const navItems = navItemsFor(permissionsOf(user))
 
   return (
     <div className="layout">
@@ -44,7 +46,7 @@ export function AppLayout() {
       <nav className="layout-nav" aria-label="Hoofdmenu">
         <img className="brand-logo layout-nav-logo" src={logo} alt="Horecawaarheid" width={333} height={258} />
         <ul>
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const content = (
               <>
                 {item.icon}

@@ -179,6 +179,7 @@ export function ProfilePage() {
                       autoComplete="off"
                       inputMode={inputMode(field.kind)}
                       maxLength={field.maxlength ?? undefined}
+                      placeholder={field.placeholder || undefined}
                       value={values[field.key] ?? ''}
                       aria-invalid={!!fieldErrors[field.key]}
                       onChange={(e) => setValue(field.key, e.target.value)}

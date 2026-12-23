@@ -367,3 +367,11 @@ export const subscriptionApi = {
     return { ...data, subscription: normalizeSubscription(data.subscription) }
   },
 }
+
+/**
+ * Beheerders en medewerkers hebben toegang via hun rol (hw_get_user_subscription_source):
+ * ze betalen niet en kunnen niet afrekenen of capaciteit kopen; de website blokkeert dat ook.
+ */
+export function isRoleAccess(s: { source: string }): boolean {
+  return s.source === 'administrator' || s.source === 'staff'
+}

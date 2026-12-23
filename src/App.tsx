@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router'
 import { AppLayout } from './components/AppLayout'
 import { ProtectedRoute } from './components/ProtectedRoute'
+import { ChatOrSupport, RequirePermission } from './components/RequirePermission'
 import { PublicOnlyRoute } from './components/PublicOnlyRoute'
 import { AccountDeletedPage } from './pages/AccountDeletedPage'
 import { AdvicePage } from './pages/AdvicePage'
@@ -17,12 +18,16 @@ import { ExportPage } from './pages/ExportPage'
 import { FinancialPage } from './pages/FinancialPage'
 import { LoginPage } from './pages/LoginPage'
 import { MorePage } from './pages/MorePage'
+import { NotesPage } from './pages/NotesPage'
 import { PlansPage } from './pages/PlansPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { RegisterPage } from './pages/RegisterPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SubscriptionPage } from './pages/SubscriptionPage'
+import { SupportCustomerPage } from './pages/SupportCustomerPage'
+import { SupportPage } from './pages/SupportPage'
+import { SupportTicketPage } from './pages/SupportTicketPage'
 import { TwoFactorPage } from './pages/TwoFactorPage'
 
 export default function App() {
@@ -52,7 +57,24 @@ export default function App() {
           <Route path="/abonnement/opzeggen" element={<CancelSubscriptionPage />} />
           <Route path="/abonnement/pakketten" element={<PlansPage />} />
           <Route path="/meer" element={<MorePage />} />
-          <Route path="/chat" element={<ChatPage />} />
+          <Route
+            path="/chat"
+            element={
+              <ChatOrSupport>
+                <ChatPage />
+              </ChatOrSupport>
+            }
+          />
+          <Route element={<RequirePermission permission="support" />}>
+            <Route path="/support" element={<SupportPage />} />
+            <Route path="/support/tickets/:id" element={<SupportTicketPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="notes" />}>
+            <Route path="/notities" element={<NotesPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="support_customers" />}>
+            <Route path="/support/klanten/:id" element={<SupportCustomerPage />} />
+          </Route>
         </Route>
         <Route path="/account-verwijderen" element={<DeleteAccountPage />} />
       </Route>

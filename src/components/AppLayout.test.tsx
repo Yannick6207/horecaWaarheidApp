@@ -6,9 +6,12 @@ import { MorePage } from '../pages/MorePage'
 import { AppLayout } from './AppLayout'
 import { isMorePath, MORE_ITEMS } from './navigation'
 
+const auth = vi.hoisted(() => ({ user: null as unknown }))
+
 vi.mock('../auth/authContext', async () => {
   const { me } = await import('../test/helpers')
-  return { useAuth: () => ({ user: me, logout: vi.fn() }) }
+  auth.user = me
+  return { useAuth: () => ({ user: auth.user, logout: vi.fn() }) }
 })
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -36,10 +39,16 @@ async function mount(path: string) {
 
 const navItem = (label: string) => Array.from(container.querySelectorAll('.layout-nav li')).find((li) => li.textContent === label)!
 
-afterEach(() => {
+afterEach(async () => {
   act(() => root.unmount())
   container.remove()
+  auth.user = (await import('../test/helpers')).me
 })
+
+const asRole = async (role: 'admin' | 'staff') => {
+  const { me } = await import('../test/helpers')
+  auth.user = { ...me, role, permissions: { support: true, support_customers: true, notes: role === 'admin' } }
+}
 
 describe('navigatie', () => {
   it('onderbalk op de telefoon: Dashboard, Invoer, Contracten, Assistent en Meer; de rest alleen in de zijbalk', async () => {
@@ -73,5 +82,24 @@ describe('navigatie', () => {
     expect(links.map((a) => a.getAttribute('href'))).toEqual(MORE_ITEMS.map((item) => item.to))
     expect(links.map((a) => a.querySelector('strong')?.textContent)).toEqual(['Adviezen', 'Rapporten', 'Bedrijfsprofiel', 'Instellingen', 'Abonnement'])
     expect(navItem('Meer').querySelector('a')?.classList.contains('active')).toBe(true)
+  })
+
+  it('medewerker: Support op de plek van de assistent, geen Notities', async () => {
+    await asRole('staff')
+    await mount('/meer')
+
+    const items = Array.from(container.querySelectorAll('.layout-nav li'))
+    expect(items.filter((li) => !li.classList.contains('nav-item-wide')).map((li) => li.textContent)).toEqual(['Dashboard', 'Invoer', 'Contracten', 'Support', 'Meer'])
+    expect(navItem('Support').querySelector('a')?.getAttribute('href')).toBe('/support')
+    expect(Array.from(container.querySelectorAll('.more-list strong')).map((el) => el.textContent)).not.toContain('Notities')
+  })
+
+  it('beheerder: Support en Notities onder Meer', async () => {
+    await asRole('admin')
+    await mount('/meer')
+
+    expect(navItem('Support')).toBeDefined()
+    expect(Array.from(container.querySelectorAll('.more-list a')).map((a) => a.getAttribute('href'))).toContain('/notities')
+    expect(isMorePath('/notities')).toBe(true)
   })
 })
