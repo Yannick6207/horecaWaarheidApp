@@ -154,6 +154,10 @@ function Plans() {
 }
 
 function PlanCard({ plan, onChoose }: { plan: Plan; onChoose: () => void }) {
+  // Open vraag 16e: de eerste features_visible functies, de rest achter "+N meer".
+  const [expanded, setExpanded] = useState(false)
+  const more = Math.max(0, plan.features.length - plan.features_visible)
+  const features = expanded ? plan.features : plan.features.slice(0, plan.features_visible)
   return (
     <article className={`card plan-card${plan.current ? ' plan-current' : ''}`} aria-labelledby={`plan-${plan.id}`}>
       <div className="plan-head">
@@ -164,11 +168,22 @@ function PlanCard({ plan, onChoose }: { plan: Plan; onChoose: () => void }) {
       <strong className="plan-price">{plan.price_label}</strong>
       {plan.target && <p className="muted">{plan.target}</p>}
       {plan.features.length > 0 && (
-        <ul className="plan-features">
-          {plan.features.map((feature) => (
+        <ul className="plan-features" id={`plan-${plan.id}-features`}>
+          {features.map((feature) => (
             <li key={feature.key}>{feature.label}</li>
           ))}
         </ul>
+      )}
+      {more > 0 && (
+        <button
+          className="plan-more"
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={`plan-${plan.id}-features`}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {expanded ? 'Minder tonen' : `+${more} meer`}
+        </button>
       )}
       {plan.limit_labels.length > 0 && (
         <ul className="plan-limits small">

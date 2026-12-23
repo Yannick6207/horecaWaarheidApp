@@ -2,9 +2,12 @@
  * Instellingen. Endpoints (plugin: includes/api/api-routes-settings.php):
  * - GET  /settings                meldingen, beveiliging en export, met de
  *                                 keuzelijsten en de status van de laatste mails
- * - POST /settings/notifications  kpi, contracts, advice, frequency
+ * - POST /settings/notifications  kpi (de KPI-mail gaat altijd direct; contract-
+ *                                 en adviesmeldingen en de frequentie zijn weg,
+ *                                 open vraag 14b-d)
  * - POST /settings/security       login_email, two_factor (session_timeout laat
- *                                 de app weg: dan blijft de opgeslagen waarde staan)
+ *                                 de app weg: dan blijft de opgeslagen waarde staan;
+ *                                 de website past hem toe, de app-tokens niet)
  * - POST /settings/export         default_period, default_format, include_*
  *
  * Elke POST geeft alle instellingen terug, met `message`. Een ontbrekende of
@@ -20,7 +23,7 @@ export interface SettingsOption {
 
 /** Laatste KPI-, 2FA- of loginmail, of null als er nog geen is geprobeerd. */
 export interface MailStatus {
-  /** sent, failed, skipped_frequency (alleen KPI) of leeg */
+  /** sent, failed, skipped_frequency (alleen KPI, van vóór open vraag 14) of leeg */
   status: string
   /** Tekst van de website, bijv. "Verzonden". */
   label: string
@@ -34,10 +37,6 @@ export interface MailStatus {
 
 export interface NotificationSettings {
   kpi: boolean
-  contracts: boolean
-  advice: boolean
-  frequency: string
-  frequency_options: SettingsOption[]
   last_kpi_mail: MailStatus | null
 }
 
@@ -71,9 +70,6 @@ export interface SettingsOverview {
 
 export interface NotificationInput {
   kpi: boolean
-  contracts: boolean
-  advice: boolean
-  frequency: string
 }
 
 export interface SecurityInput {
@@ -98,7 +94,7 @@ function normalize(data: SettingsOverview): SettingsOverview {
   return {
     ...data,
     notifications: notifications
-      ? { ...notifications, frequency_options: list(notifications.frequency_options), last_kpi_mail: mail(notifications.last_kpi_mail) }
+      ? { kpi: notifications.kpi, last_kpi_mail: mail(notifications.last_kpi_mail) }
       : null,
     security: security
       ? {
@@ -125,7 +121,7 @@ export const settingsApi = {
 
   /** POST /settings/notifications */
   saveNotifications(input: NotificationInput, signal?: AbortSignal): Promise<SettingsOverview> {
-    return post('/settings/notifications', input, signal)
+    return post('/settings/notifications', { kpi: input.kpi }, signal)
   },
 
   /** POST /settings/security, zonder session_timeout. */

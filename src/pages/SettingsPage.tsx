@@ -247,12 +247,7 @@ function MailStatusLine({ title, mail }: { title: string; mail: MailStatus | nul
 }
 
 function NotificationsCard({ settings, onSaved }: { settings: NotificationSettings; onSaved: (data: SettingsOverview) => void }) {
-  const [values, setValues] = useState<NotificationInput>({
-    kpi: settings.kpi,
-    contracts: settings.contracts,
-    advice: settings.advice,
-    frequency: pick(settings.frequency, settings.frequency_options),
-  })
+  const [values, setValues] = useState<NotificationInput>({ kpi: settings.kpi })
   const { saving, notice, submit } = useSave(settingsApi.saveNotifications, onSaved, 'Meldingsvoorkeuren zijn opgeslagen.')
   const update = (patch: Partial<NotificationInput>) => setValues((current) => ({ ...current, ...patch }))
 
@@ -260,7 +255,7 @@ function NotificationsCard({ settings, onSaved }: { settings: NotificationSettin
     <SettingsCard
       id="meldingen"
       title="Meldingen"
-      intro="Beheer waarschuwingen over KPI's, contracten en adviezen."
+      intro="Beheer de KPI-waarschuwingen per e-mail."
       notice={notice}
       saving={saving}
       saveLabel="Meldingen opslaan"
@@ -271,23 +266,8 @@ function NotificationsCard({ settings, onSaved }: { settings: NotificationSettin
         checked={values.kpi}
         onChange={(kpi) => update({ kpi })}
         title="KPI-waarschuwingen"
-        text="Ontvang meldingen als inkoopkosten, personeelskosten, huur of nettowinst buiten de richtlijn vallen."
+        text="Ontvang direct een e-mail als inkoopkosten, personeelskosten, huur of nettowinst buiten de richtlijn vallen."
       />
-      <Toggle
-        name="contracts"
-        checked={values.contracts}
-        onChange={(contracts) => update({ contracts })}
-        title="Contractmeldingen"
-        text="Ontvang herinneringen over contractrisico's, looptijden en einddatums."
-      />
-      <Toggle
-        name="advice"
-        checked={values.advice}
-        onChange={(advice) => update({ advice })}
-        title="Nieuwe adviezen"
-        text="Krijg een melding wanneer Horecawaarheid nieuwe automatische aanbevelingen maakt."
-      />
-      <Choice name="frequency" label="E-mail frequentie" value={values.frequency} options={settings.frequency_options} onChange={(frequency) => update({ frequency })} />
       <MailStatusLine title="Laatste KPI-mail" mail={settings.last_kpi_mail} />
     </SettingsCard>
   )

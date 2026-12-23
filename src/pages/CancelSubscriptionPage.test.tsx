@@ -199,15 +199,28 @@ describe('CancelSubscriptionPage', () => {
     expect(container.querySelector('.field-error')?.textContent).toBe('Selecteer een reden voor je opzegging.')
   })
 
-  it('409 (intussen al opgezegd): de melding van de server in plaats van het formulier', async () => {
-    api.cancelPreview.mockResolvedValueOnce(preview)
-    api.cancel.mockRejectedValueOnce(new ApiError(409, 'hw_subscription_not_cancellable', 'Je abonnement is opgezegd en blijft actief tot 01-03-2027.'))
+  it('409 (intussen al opgezegd): de melding van de server in plaats van het formulier, daarna opnieuw opgehaald', async () => {
+    const message = 'Je abonnement is opgezegd en blijft actief tot 01-03-2027.'
+    api.cancelPreview.mockResolvedValueOnce(preview).mockResolvedValueOnce({ cancellable: false, already_cancelled: true, message, reasons })
+    api.cancel.mockRejectedValueOnce(new ApiError(409, 'hw_subscription_not_cancellable', message))
     await mount()
 
     await fillAndConfirm()
 
     expect(container.querySelector('form')).toBeNull()
-    expect(container.querySelector('.alert-warning')?.textContent).toBe('Je abonnement is opgezegd en blijft actief tot 01-03-2027.')
+    expect(api.cancelPreview).toHaveBeenCalledTimes(2)
+    expect(container.querySelector('.alert-success')?.textContent).toBe(message)
+  })
+
+  it('al opgezegd (open vraag 15b): melding met einddatum, geen formulier en geen "Opnieuw proberen"', async () => {
+    api.cancelPreview.mockResolvedValueOnce({ cancellable: false, already_cancelled: true, message: 'Je abonnement is opgezegd en blijft actief tot 01-03-2027.', reasons })
+    await mount()
+
+    expect(container.querySelector('.alert-success')?.textContent).toBe('Je abonnement is opgezegd en blijft actief tot 01-03-2027.')
+    expect(container.querySelector('.alert-warning')).toBeNull()
+    expect(container.querySelector('form')).toBeNull()
+    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent === 'Opnieuw proberen')).toBe(false)
+    expect(Array.from(container.querySelectorAll('a')).some((a) => a.textContent === 'Naar Mijn abonnement')).toBe(true)
   })
 
   it('fout van de betaalprovider: melding en de knop werkt weer', async () => {
@@ -223,7 +236,7 @@ describe('CancelSubscriptionPage', () => {
 
   it('niet opzegbaar: de melding van de server en een link terug', async () => {
     api.cancelPreview
-      .mockResolvedValueOnce({ cancellable: false, message: 'Er is geen actief betaald abonnement om op te zeggen.', reasons })
+      .mockResolvedValueOnce({ cancellable: false, already_cancelled: false, message: 'Er is geen actief betaald abonnement om op te zeggen.', reasons })
       .mockResolvedValueOnce(preview)
     await mount()
 

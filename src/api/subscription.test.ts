@@ -111,14 +111,17 @@ describe('abonnement-API', () => {
         }),
       )
       .mockResolvedValueOnce(json(200, { cancellable: false, message: 'Er is geen actief betaald abonnement om op te zeggen.' }))
+      .mockResolvedValueOnce(json(200, { cancellable: false, already_cancelled: true, message: 'Je abonnement is opgezegd en blijft actief tot 01-03-2027.', reasons: [] }))
 
     const yes = await subscriptionApi.cancelPreview()
     const no = await subscriptionApi.cancelPreview()
+    const already = await subscriptionApi.cancelPreview()
 
     expect(url(fetchMock.mock.calls[0])).toBe(`${BASE}/subscription/cancel-preview`)
     expect(yes.cancellable).toBe(true)
     if (yes.cancellable) expect(yes.confirmation).toEqual({ title: 'Weet je het zeker?', text: 'Tekst', payments: '' })
-    expect(no).toEqual({ cancellable: false, message: 'Er is geen actief betaald abonnement om op te zeggen.', reasons: [] })
+    expect(no).toEqual({ cancellable: false, already_cancelled: false, message: 'Er is geen actief betaald abonnement om op te zeggen.', reasons: [] })
+    expect(already).toEqual({ cancellable: false, already_cancelled: true, message: 'Je abonnement is opgezegd en blijft actief tot 01-03-2027.', reasons: [] })
   })
 
   it('POST /subscription/cancel met reden en toelichting als JSON', async () => {
@@ -174,7 +177,28 @@ describe('pakketten- en add-on-API', () => {
     expect(auth(call)).toBe('Bearer hwa_old')
     expect(res.current_plan).toBe('basic')
     expect(res.plans[0].features).toEqual([])
+    expect(res.plans[0].features_visible).toBe(7)
     expect(res.plans[0].limit_labels).toEqual([])
+  })
+
+  it('GET /subscription/plans; features_visible van de server, ongeldig wordt 7', async () => {
+    const fetchMock = mockFetch()
+    fetchMock.mockResolvedValueOnce(
+      json(200, {
+        current_plan: 'pro',
+        plans: [
+          { id: 'pro', features_visible: 5, features: [{ key: 'a', label: 'A' }] },
+          { id: 'plus', features_visible: 0 },
+          { id: 'basic', features_visible: '7' },
+        ],
+        manage_url: '',
+      }),
+    )
+
+    const res = await subscriptionApi.plans()
+
+    expect(res.plans.map((plan) => plan.features_visible)).toEqual([5, 7, 7])
+    expect(res.plans[0].features).toEqual([{ key: 'a', label: 'A' }])
   })
 
   it('GET /subscription/addons; bij Free geen producten', async () => {

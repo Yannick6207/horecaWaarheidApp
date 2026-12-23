@@ -277,6 +277,12 @@ function AddonsCard() {
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
         if (isApiError(err) && err.status === 401) return
+        if (isApiError(err) && err.code === 'hw_addon_already_cancelled') {
+          // Al gestopt, bijv. op de website (open vraag 16c): melding en de lijst opnieuw ophalen.
+          setNotice({ tone: 'success', text: err.message })
+          setReloadKey((k) => k + 1)
+          return
+        }
         setNotice({ tone: 'error', text: isApiError(err) ? err.message : 'De extra gebruiker kon niet worden opgezegd. Probeer het opnieuw.' })
       })
       .finally(() => {

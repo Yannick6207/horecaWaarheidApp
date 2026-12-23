@@ -13,18 +13,22 @@
  *
  * Opzeggen geeft:
  * - 400 hw_cancel_reason_required (data.fields.reason)
- * - 409 hw_subscription_not_cancellable (al opgezegd of geen betaald abonnement)
+ * - 409 hw_subscription_not_cancellable (al opgezegd of geen betaald abonnement;
+ *   sinds open vraag 15a/b doet de website hetzelfde)
  * - 429 hw_api_rate_limited (5 per uur, gedeeld met de website)
  * - 502 hw_cancel_provider_failed, 500 hw_cancel_save_failed
  *
- * Let op: GET /subscription doet hetzelfde als Mijn abonnement op de website
- * (hw_ensure_user_subscription_history) en kan dus betaalrecords en facturen
- * aanmaken (open vraag 15c). Kiezen, upgraden en add-ons kopen gaan via de
+ * GET /subscription doet hetzelfde als Mijn abonnement op de website
+ * (hw_ensure_user_subscription_history): het herstel van betaalrecords en
+ * facturen en het herstel van extra gebruikers bij Mollie draaien hooguit eens
+ * per 10 minuten per gebruiker (open vraag 15c/16a). Kiezen, upgraden en add-ons kopen gaan via de
  * website (manage_url); de app toont prijzen en die knoppen alleen in de
  * browser en Tauri (src/native/purchaseLinks.ts).
  *
- * Een extra gebruiker stoppen geeft 404 hw_addon_not_found (niet van jou) of
- * 502 hw_addon_cancel_failed (Mollie).
+ * Een extra gebruiker stoppen geeft 404 hw_addon_not_found (niet van jou),
+ * 409 hw_addon_already_cancelled (al gestopt, zonder Mollie-aanroep), 429
+ * hw_api_rate_limited (10 per uur, gedeeld met de website) of 502
+ * hw_addon_cancel_failed (Mollie). Open vraag 16c.
  */
 import { apiRequest, apiRequestFile } from './client'
 
@@ -56,8 +60,14 @@ export interface SubscriptionDetails {
   source: string
   source_label: string
   amount_cents: number
-  /** "Prijs per maand" uit de pakketconfiguratie (open vraag 15d). */
+  /**
+   * "Prijs per maand": wat Mollie de volgende keer afschrijft (open vraag 15d,
+   * besluit 23-12-2026): het bedrag van het abonnement, anders de laatste
+   * betaalde termijn, anders de pakketprijs.
+   */
   amount_label: string
+  /** Waar amount_* vandaan komt; ontbreekt bij een oudere server. */
+  amount_source?: 'payment' | 'subscription' | 'plan'
   period_label: string
   started_label: string
   minimum_ends_label: string
@@ -158,6 +168,8 @@ export type CancelPreview =
     }
   | {
       cancellable: false
+      /** true als het al is opgezegd (de melding noemt dan de einddatum), false zonder betaald abonnement. */
+      already_cancelled: boolean
       /** Waarom opzeggen niet kan (al opgezegd of geen betaald abonnement). */
       message: string
       reasons: FilterOption[]
@@ -186,13 +198,18 @@ export interface Plan {
   target: string
   /** "Meest gekozen". */
   popular: boolean
-  /** De eerste zeven functies, zoals de kaart op de website. */
+  /** Alle functies van het pakket (open vraag 16e). */
   features: FilterOption[]
+  /** Hoeveel functies de kaart toont voordat "+N meer" de rest uitklapt (7, zoals de website). */
+  features_visible: number
   limits: { monthly_analyses: number; stored_analyses: number; monthly_ai_chat: number; users: number }
   /** Bijv. "Analyses: 100 p/m". */
   limit_labels: string[]
   current: boolean
 }
+
+/** Standaard voor features_visible als de server die niet meestuurt (oudere plugin). */
+export const PLAN_FEATURES_VISIBLE = 7
 
 export interface PlansOverview {
   current_plan: string
@@ -331,7 +348,10 @@ export const subscriptionApi = {
   async cancelPreview(signal?: AbortSignal): Promise<CancelPreview> {
     const data = await apiRequest<CancelPreview>('/subscription/cancel-preview', { signal })
     const reasons = list<FilterOption>(data.reasons)
-    if (data.cancellable !== true) return { cancellable: false, message: text((data as { message?: unknown }).message), reasons }
+    if (data.cancellable !== true) {
+      const other = data as { message?: unknown; already_cancelled?: unknown }
+      return { cancellable: false, already_cancelled: other.already_cancelled === true, message: text(other.message), reasons }
+    }
     return {
       ...data,
       reasons,
@@ -346,7 +366,12 @@ export const subscriptionApi = {
   /** GET /subscription/plans */
   async plans(signal?: AbortSignal): Promise<PlansOverview> {
     const data = await apiRequest<PlansOverview>('/subscription/plans', { signal })
-    const plans = list<Plan>(data.plans).map((plan) => ({ ...plan, features: list<FilterOption>(plan.features), limit_labels: list<string>(plan.limit_labels) }))
+    const plans = list<Plan>(data.plans).map((plan) => ({
+      ...plan,
+      features: list<FilterOption>(plan.features),
+      features_visible: Number.isInteger(plan.features_visible) && plan.features_visible > 0 ? plan.features_visible : PLAN_FEATURES_VISIBLE,
+      limit_labels: list<string>(plan.limit_labels),
+    }))
     return { current_plan: text(data.current_plan), plans, manage_url: text(data.manage_url) }
   },
 

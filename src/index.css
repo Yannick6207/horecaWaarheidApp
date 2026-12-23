@@ -763,6 +763,25 @@ a.button {
   color: var(--muted);
 }
 
+/* "+N meer" onder de functies van een pakketkaart (open vraag 16e). */
+.plan-more {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  padding: 0.25rem 0 0.25rem 1.1rem;
+  min-height: 32px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--primary-hover);
+  cursor: pointer;
+}
+
+.plan-more:hover,
+.plan-more:focus-visible {
+  text-decoration: underline;
+}
+
 .plan-card > .button {
   margin-top: auto;
 }

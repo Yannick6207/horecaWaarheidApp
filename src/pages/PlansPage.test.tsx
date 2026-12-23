@@ -52,6 +52,7 @@ const plans: PlansOverview = {
       target: 'Kleine horecaondernemer met maandelijkse controle.',
       popular: false,
       features: [{ key: 'financial_input', label: 'Volledige financiele invoer' }],
+      features_visible: 7,
       limits,
       limit_labels: ['Analyses: 15 p/m', 'Opslag: 25 analyses', 'AI-chat: 10 berichten p/m', 'Gebruikers: 1'],
       current: true,
@@ -65,6 +66,7 @@ const plans: PlansOverview = {
       target: 'Groeiende zaak die rapporten en diepere analyses nodig heeft.',
       popular: true,
       features: [{ key: 'export_csv', label: 'CSV-export' }],
+      features_visible: 7,
       limits,
       limit_labels: ['Analyses: 100 p/m'],
       current: false,
@@ -162,6 +164,32 @@ describe('PlansPage', () => {
 
     await click(button('Kies Plus op de website'))
     expect(open).toHaveBeenCalledWith(sitePage('abonnementen'))
+  })
+
+  it('open vraag 16e: de eerste zeven functies, "+N meer" klapt de rest uit en weer in', async () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({ key: `f${i + 1}`, label: `Functie ${i + 1}` }))
+    api.plans.mockResolvedValueOnce({ ...plans, plans: [{ ...plans.plans[0], features: many }, plans.plans[1]] })
+    api.addons.mockResolvedValueOnce(addons)
+    await mount()
+
+    const [basic, plus] = Array.from(container.querySelectorAll<HTMLElement>('.plan-card'))
+    const items = () => Array.from(basic.querySelectorAll('.plan-features li')).map((li) => li.textContent)
+    expect(items()).toEqual(many.slice(0, 7).map((f) => f.label))
+    const toggle = button('+3 meer', basic)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(toggle.getAttribute('aria-controls')).toBe('plan-basic-features')
+    expect(basic.querySelector('#plan-basic-features')).not.toBeNull()
+
+    await click(toggle)
+    expect(items()).toEqual(many.map((f) => f.label))
+    expect(toggle.textContent).toBe('Minder tonen')
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+
+    await click(toggle)
+    expect(items()).toHaveLength(7)
+    expect(toggle.textContent).toBe('+3 meer')
+    // Zeven of minder: geen knop.
+    expect(plus.querySelector('.plan-more')).toBeNull()
   })
 
   it('extra capaciteit: producten met prijs; bijkopen opent het blok op de website', async () => {
