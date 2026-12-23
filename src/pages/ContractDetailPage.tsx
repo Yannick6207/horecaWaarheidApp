@@ -8,6 +8,7 @@ import { endDateLabel, statusTone } from '../lib/contracts'
 import type { ContractsLocationState } from './ContractsPage'
 import { UpgradeLink } from '../components/UpgradeLink'
 import { CONTRACT_LIMIT_HINT, purchaseErrorText, withPlanHint } from '../native/purchaseLinks'
+import { BackLink } from '../components/BackLink'
 
 /** Zo vaak de status opvragen zolang de analyse loopt, net als de website. */
 export const STATUS_POLL_MS = 2500
@@ -69,11 +70,9 @@ export function ContractDetailPage() {
             timer = window.setTimeout(tick, STATUS_POLL_MS)
             return
           }
-          setNotice(
-            status.status === 'failed'
-              ? { tone: 'error', text: purchaseErrorText(status.error_code, status.error) || 'De analyse kon niet worden uitgevoerd.' }
-              : { tone: 'info', text: 'Contract is opnieuw geanalyseerd.' },
-          )
+          // Mislukt: de foutmelding staat na het herladen in het analyseblok
+          // (ContractAnalysisView), dus hier geen tweede melding.
+          setNotice(status.status === 'failed' ? null : { tone: 'info', text: 'Contract is opnieuw geanalyseerd.' })
           setReloadKey((k) => k + 1)
         })
         .catch(() => {
@@ -100,7 +99,8 @@ export function ContractDetailPage() {
         setNotice({ tone: 'info', text: 'De analyse is gestart. De resultaten verschijnen hier zodra ze klaar zijn.' })
         setLoad({ kind: 'ready', detail: { ...load.detail, analysis: { ...load.detail.analysis, status: 'processing', error: '' } } })
       } else {
-        setNotice({ tone: 'error', text: purchaseErrorText(status.error_code, status.error) || 'De analyse kon niet worden gestart. Probeer het opnieuw.' })
+        // Niet ingepland: de server heeft de fout op het contract gezet; die
+        // staat na het herladen in het analyseblok.
         setReloadKey((k) => k + 1)
       }
     } catch (err) {
@@ -141,9 +141,9 @@ export function ContractDetailPage() {
 
   return (
     <main className="content">
-      <Link className="back-link" to="/contracten">
-        ← Contracten
-      </Link>
+      <BackLink to="/contracten">
+        Contracten
+      </BackLink>
 
       {load.kind === 'loading' && <FullPageSpinner label="Contract laden…" />}
 

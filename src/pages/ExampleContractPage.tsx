@@ -4,6 +4,7 @@ import { contractsApi, type ExampleContractDetail } from '../api/contracts'
 import { isApiError } from '../api/http'
 import { ContractAnalysisView } from '../components/ContractAnalysisView'
 import { FullPageSpinner } from '../components/FullPageSpinner'
+import { BackLink } from '../components/BackLink'
 
 type Load = { kind: 'loading' } | { kind: 'not-found' } | { kind: 'error'; message: string } | { kind: 'ready'; detail: ExampleContractDetail }
 
@@ -35,9 +36,9 @@ export function ExampleContractPage() {
 
   return (
     <main className="content">
-      <Link className="back-link" to="/contracten">
-        ← Contracten
-      </Link>
+      <BackLink to="/contracten">
+        Contracten
+      </BackLink>
 
       {/* De eerste weergave kan even duren: dan wordt het voorbeeld eenmalig geanalyseerd. */}
       {load.kind === 'loading' && <FullPageSpinner label="Voorbeeld laden…" />}

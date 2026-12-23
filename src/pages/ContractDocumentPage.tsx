@@ -1,7 +1,8 @@
 import { useCallback } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { contractsApi } from '../api/contracts'
 import { PdfViewer } from '../components/PdfViewer'
+import { BackLink } from '../components/BackLink'
 
 /**
  * Het document zelf, als PDF in de app (pdf.js). Route /contracten/:id/document
@@ -22,9 +23,9 @@ export function ContractDocumentPage() {
 
   return (
     <main className="content">
-      <Link className="back-link" to={back}>
-        ← {isExample ? 'Voorbeeld' : 'Contract'}
-      </Link>
+      <BackLink to={back}>
+        {isExample ? 'Voorbeeld' : 'Contract'}
+      </BackLink>
 
       <div className="page-header">
         <h1>Document</h1>

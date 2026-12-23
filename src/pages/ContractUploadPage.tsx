@@ -1,10 +1,11 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { CONTRACT_ACCEPT, CONTRACT_TYPES, contractFileError, contractsApi } from '../api/contracts'
 import { isApiError } from '../api/http'
 import { FieldError } from '../components/FieldError'
 import { UpgradeLink } from '../components/UpgradeLink'
 import { purchaseErrorText } from '../native/purchaseLinks'
+import { BackLink } from '../components/BackLink'
 
 /** Bij deze fouten helpt een groter abonnement. */
 const LIMIT_CODES = ['hw_contract_storage_limit', 'hw_contract_analysis_limit']
@@ -62,9 +63,9 @@ export function ContractUploadPage() {
 
   return (
     <main className="content">
-      <Link className="back-link" to="/contracten">
-        ← Contracten
-      </Link>
+      <BackLink to="/contracten">
+        Contracten
+      </BackLink>
 
       <div className="page-header">
         <h1>Contract uploaden</h1>

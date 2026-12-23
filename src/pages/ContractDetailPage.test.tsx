@@ -241,6 +241,7 @@ describe('ContractDetailPage', () => {
 
     await advance(STATUS_POLL_MS)
     expect(text()).toContain('PDF zonder tekst.')
+    expect(container.querySelectorAll('.alert-error')).toHaveLength(1)
     expect(text()).not.toContain('Je contract wordt geanalyseerd')
   })
 
@@ -306,6 +307,20 @@ describe('ContractDetailPage', () => {
     api.detail.mockResolvedValueOnce(detail({ ...analyzed, status: 'failed', error: 'Het document is verwerkt, maar de analyse kon niet worden uitgevoerd.', error_code: 'hw_claude_http_error' }))
     await mount()
     expect(container.querySelector('.alert-error')?.textContent).toContain('Het document is verwerkt, maar de analyse kon niet worden uitgevoerd.')
+  })
+
+  it('opnieuw analyseren dat meteen mislukt: één melding, in het analyseblok', async () => {
+    api.detail
+      .mockResolvedValueOnce(detail(analyzed))
+      .mockResolvedValueOnce(detail({ ...analyzed, status: 'failed', error: 'De analyse kon niet worden gestart. Probeer het opnieuw.' }))
+    api.reanalyse.mockResolvedValueOnce({ contract_id: 12, status: 'failed', error: 'De analyse kon niet worden gestart. Probeer het opnieuw.', error_code: 'schedule_failed', analyzed_at: null })
+    await mount()
+
+    await click(button('Opnieuw analyseren'))
+    await flush()
+    const alerts = container.querySelectorAll('.alert-error')
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0].textContent).toContain('De analyse kon niet worden gestart. Probeer het opnieuw.')
   })
 
   it('429 bij opnieuw analyseren toont de melding', async () => {
