@@ -106,3 +106,30 @@ export function ConfirmDeletePosDialog({ name, busy, onConfirm, onCancel }: { na
     </div>
   )
 }
+
+/**
+ * Wachten tot de gebruiker bij de kassa is ingelogd (usePosOauth). De
+ * inlogpagina opent buiten de app; daarna komt de gebruiker zelf terug.
+ */
+export function PosOauthWaiting({ providerLabel, opened, onReopen, onCancel }: { providerLabel: string; opened: boolean; onReopen: () => void; onCancel: () => void }) {
+  return (
+    <div className="stack" role="status" aria-live="polite">
+      <p>
+        <span className="spinner spinner-inline" aria-hidden="true" /> <strong>Wachten tot je bent ingelogd bij {providerLabel}…</strong>
+      </p>
+      <p className="muted small">
+        {opened
+          ? 'Log in en geef toestemming in het venster dat net is geopend. Ga daarna terug naar de app: de koppeling verschijnt hier vanzelf.'
+          : 'De inlogpagina ging niet vanzelf open. Open hem met de knop hieronder; ga na het inloggen terug naar de app.'}
+      </p>
+      <div className="button-row">
+        <button className={`button ${opened ? 'button-secondary' : 'button-primary'}`} type="button" onClick={onReopen}>
+          {opened ? 'Inlogpagina opnieuw openen' : 'Inlogpagina openen'}
+        </button>
+        <button className="button button-link" type="button" onClick={onCancel}>
+          Annuleren
+        </button>
+      </div>
+    </div>
+  )
+}

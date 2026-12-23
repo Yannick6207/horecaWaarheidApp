@@ -31,6 +31,7 @@ function connection(id: number, extra: Partial<PosConnection> = {}): PosConnecti
     provider: 'test',
     provider_label: 'Testkassa',
     provider_available: true,
+    auth: 'fields',
     label: `Kassa ${id}`,
     external_location_id: '',
     status: 'active',
@@ -50,6 +51,7 @@ const providers: PosProvidersOverview = {
     {
       id: 'test',
       label: 'Testkassa',
+      auth: 'fields',
       fields: [
         { key: 'api_key', label: 'API-sleutel', type: 'secret', required: true, options: [] },
         { key: 'scenario', label: 'Dagtype', type: 'select', required: false, options: ['normal', 'zero'] },

@@ -21,6 +21,7 @@ function connection(extra: Partial<PosConnection> = {}): PosConnection {
     provider: 'test',
     provider_label: 'Testkassa',
     provider_available: true,
+    auth: 'fields',
     label: 'Bar',
     external_location_id: 'loc-1',
     status: 'active',
@@ -124,6 +125,7 @@ beforeEach(() => {
       {
         id: 'test',
         label: 'Testkassa',
+        auth: 'fields',
         fields: [
           { key: 'api_key', label: 'API-sleutel', type: 'secret', required: true, options: [] },
           { key: 'scenario', label: 'Dagtype', type: 'select', required: false, options: ['normal', 'zero'] },

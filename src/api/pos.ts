@@ -8,6 +8,12 @@
  * - POST /pos/connections/{id}/test     verbinding testen
  * - POST /pos/connections/{id}/import   omzet ophalen voor from t/m to (max. 31 dagen)
  * - GET  /pos/connections/{id}/revenue  opgehaalde omzet met sync_status per dag (max. 92 dagen)
+ * - POST /pos/oauth/start               inloggen bij de kassa starten (nieuw of opnieuw inloggen)
+ * - GET  /pos/oauth/status?session=     stand van het inloggen
+ *
+ * Een kassa met auth "oauth" koppel je door in te loggen bij de kassa zelf:
+ * de app opent start_url (een pagina van de eigen website die doorstuurt naar
+ * de kassa) en vraagt daarna de status op tot die niet meer pending is.
  *
  * Lezen en verwijderen mag altijd; aanmaken, wijzigen, testen en importeren
  * vereisen het pakket Plus of Pro (403 hw_pos_feature_required). Testen en
@@ -29,9 +35,14 @@ export interface PosField {
   options: string[]
 }
 
+/** fields: inloggegevens invullen; oauth: inloggen bij de kassa zelf. */
+export type PosAuth = 'fields' | 'oauth'
+
 export interface PosProvider {
   id: string
   label: string
+  auth: PosAuth
+  /** Leeg bij auth oauth. */
   fields: PosField[]
 }
 
@@ -49,6 +60,8 @@ export interface PosConnection {
   provider_label: string
   /** false als deze kassa niet meer wordt ondersteund (bijv. de testkassa staat uit). */
   provider_available: boolean
+  /** null als de kassa niet meer bestaat. */
+  auth: PosAuth | null
   label: string
   external_location_id: string
   status: PosConnectionStatus
@@ -148,6 +161,29 @@ export interface PosConnectionChanges {
   credentials?: Record<string, string>
 }
 
+/** Nieuw koppelen (provider, label) of opnieuw inloggen (connection_id). */
+export type PosOauthRequest = { provider: string; label: string } | { connection_id: number }
+
+export interface PosOauthSession {
+  session_id: string
+  /** Pagina van de eigen website die doorstuurt naar de inlogpagina van de kassa. */
+  start_url: string
+  expires_at: string | null
+  /** Seconden tussen twee keer de status opvragen. */
+  poll_interval: number
+}
+
+export type PosOauthState = 'pending' | 'connected' | 'denied' | 'failed' | 'expired'
+
+export interface PosOauthStatus {
+  status: PosOauthState
+  error: PosError | null
+  /** Alleen bij connected. */
+  connection: PosConnection | null
+  test: PosTestResult | null
+  expires_at: string | null
+}
+
 export interface PosPeriod {
   from: string
   to: string
@@ -156,6 +192,7 @@ export interface PosPeriod {
 const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
 const time = (value: unknown): string | null => (typeof value === 'string' && value ? value : null)
+const auth = (value: unknown): PosAuth => (value === 'oauth' ? 'oauth' : 'fields')
 const num = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
 
 function error(value: unknown): PosError | null {
@@ -175,6 +212,8 @@ function connection(raw: PosConnection): PosConnection {
     provider: str(raw.provider),
     provider_label: str(raw.provider_label) || str(raw.provider),
     provider_available: raw.provider_available !== false,
+    // Een oudere server stuurt geen auth: dan is het een kassa met velden.
+    auth: raw.auth === null ? null : auth(raw.auth),
     label: str(raw.label),
     external_location_id: str(raw.external_location_id),
     status: str(raw.status),
@@ -228,7 +267,8 @@ export const posApi = {
       providers: list<PosProvider>(data.providers).map((provider) => ({
         id: str(provider.id),
         label: str(provider.label) || str(provider.id),
-        fields: list<PosField>(provider.fields).map(field),
+        auth: auth(provider.auth),
+        fields: provider.auth === 'oauth' ? [] : list<PosField>(provider.fields).map(field),
       })),
     }
   },
@@ -288,5 +328,24 @@ export const posApi = {
   async revenue(id: number, period?: PosPeriod, signal?: AbortSignal): Promise<PosRevenueOverview> {
     const data = await apiRequest<PosRevenueOverview>(`/pos/connections/${id}/revenue`, { query: period ? { from: period.from, to: period.to } : undefined, signal })
     return { connection_id: num(data.connection_id), from: str(data.from), to: str(data.to), days: list<PosRevenueDay>(data.days).map(revenueDay) }
+  },
+
+  /** POST /pos/oauth/start: 201 met session_id en start_url. */
+  async oauthStart(request: PosOauthRequest, signal?: AbortSignal): Promise<PosOauthSession> {
+    const data = await apiRequest<PosOauthSession>('/pos/oauth/start', { method: 'POST', body: request, signal })
+    return { session_id: str(data.session_id), start_url: str(data.start_url), expires_at: time(data.expires_at), poll_interval: num(data.poll_interval) || 2 }
+  },
+
+  /** GET /pos/oauth/status?session= */
+  async oauthStatus(sessionId: string, signal?: AbortSignal): Promise<PosOauthStatus> {
+    const data = await apiRequest<PosOauthStatus>('/pos/oauth/status', { query: { session: sessionId }, signal })
+    const states: PosOauthState[] = ['pending', 'connected', 'denied', 'failed', 'expired']
+    return {
+      status: states.includes(data.status) ? data.status : 'failed',
+      error: error(data.error),
+      connection: data.connection && typeof data.connection === 'object' ? connection(data.connection) : null,
+      test: testResult(data.test),
+      expires_at: time(data.expires_at),
+    }
   },
 }

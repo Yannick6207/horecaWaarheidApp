@@ -1,6 +1,6 @@
 /** Hulpfuncties voor de schermen Kassakoppeling (PosPage, PosConnectionPage). */
 import { isApiError } from '../api/http'
-import type { PosConnection, PosField } from '../api/pos'
+import type { PosConnection, PosField, PosOauthStatus } from '../api/pos'
 import { formatWait } from './format'
 
 /** Kleur van de koppelingstatus. */
@@ -49,4 +49,37 @@ export const credentialError = (errors: Record<string, string>, key: string) => 
 /** Beginwaarden: bij een verplichte keuzelijst de eerste optie. */
 export function initialCredentials(fields: PosField[]): Record<string, string> {
   return Object.fromEntries(fields.map((field) => [field.key, field.type === 'select' && field.required ? (field.options[0] ?? '') : '']))
+}
+
+/** Foutcode waarbij de gebruiker opnieuw moet inloggen bij de kassa. */
+export const REAUTHORIZATION_REQUIRED = 'hw_pos_reauthorization_required'
+
+/** Of deze koppeling vraagt om opnieuw in te loggen bij de kassa. */
+export const needsReauthorization = (connection: PosConnection) => connection.auth === 'oauth' && connection.last_error?.code === REAUTHORIZATION_REQUIRED
+
+export interface PosNotice {
+  tone: 'error' | 'success' | 'warning'
+  text: string
+}
+
+/**
+ * Melding na het inloggen bij de kassa. again: opnieuw inloggen bij een
+ * bestaande koppeling.
+ */
+export function oauthOutcomeNotice(status: PosOauthStatus, name: string, again = false): PosNotice {
+  if (status.status === 'connected') {
+    if (status.test?.ok) {
+      return { tone: 'success', text: again ? `Je bent opnieuw ingelogd bij ${name} en de verbinding werkt.` : `${name} is gekoppeld en de verbinding werkt. Elke ochtend wordt je omzet automatisch opgehaald.` }
+    }
+    return { tone: 'warning', text: `${name} is gekoppeld, maar de verbinding werkt nog niet: ${status.test?.error?.message ?? 'onbekende fout'}` }
+  }
+  if (status.status === 'expired') return { tone: 'error', text: 'Het inloggen bij de kassa duurde te lang. Probeer het opnieuw.' }
+  if (status.status === 'denied') return { tone: 'error', text: status.error?.message ?? 'Je hebt bij de kassa geen toestemming gegeven.' }
+  return { tone: 'error', text: status.error?.message ?? 'Inloggen bij de kassa is niet gelukt.' }
+}
+
+/** Melding als starten mislukt; bij 429 de tekst van de server (dat is geen limiet per koppeling). */
+export function oauthStartErrorText(err: unknown): string | null {
+  if (isApiError(err) && err.status === 429) return err.message
+  return posErrorText(err, 'Het inloggen bij de kassa kon niet worden gestart.')
 }

@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useParams } from 'react-router'
+import { useLocation, useParams } from 'react-router'
 import { isApiError } from '../api/http'
 import { posApi, type PosConnection, type PosImportResult, type PosProvider, type PosRevenueDay, type PosRevenueOverview } from '../api/pos'
 import { BackLink } from '../components/BackLink'
 import { FieldError } from '../components/FieldError'
 import { FullPageSpinner } from '../components/FullPageSpinner'
-import { ConnectionBadge, CredentialFields, SyncStatus } from '../components/PosParts'
-import { connectionName, initialCredentials, posErrorText } from '../lib/pos'
+import { ConnectionBadge, CredentialFields, PosOauthWaiting, SyncStatus } from '../components/PosParts'
+import { usePosOauth } from '../components/usePosOauth'
+import { connectionName, initialCredentials, needsReauthorization, oauthOutcomeNotice, oauthStartErrorText, posErrorText, type PosNotice } from '../lib/pos'
 import { formatCents, formatDateTime, formatDay, shiftDay, toYmd } from '../lib/format'
 
 type Data = { connection: PosConnection; provider: PosProvider | null; canUse: boolean }
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'missing' } | { kind: 'ready'; data: Data }
-type Notice = { tone: 'error' | 'success' | 'warning'; text: string }
+type Notice = PosNotice
 type RevenueLoad = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: PosRevenueOverview }
 
 /** Maximaal aantal dagen per handmatige import en per omzetoverzicht (zoals de server). */
@@ -28,18 +29,45 @@ function periodDays(from: string, to: string): number {
   return Math.round((end - start) / 86_400_000) + 1
 }
 
-/** Eén kassakoppeling: gegevens en bewerken, omzet ophalen, en de opgehaalde omzet met de syncstatus per dag. */
+/** Melding die PosPage meegeeft na het koppelen via inloggen (navigate state). */
+function noticeFromState(state: unknown): Notice | null {
+  const notice = state && typeof state === 'object' ? (state as { notice?: Notice }).notice : undefined
+  return notice && typeof notice.text === 'string' ? notice : null
+}
+
+/**
+ * Eén kassakoppeling: gegevens en bewerken, omzet ophalen, en de opgehaalde
+ * omzet met de syncstatus per dag. Bij een kassa met inloggen (auth oauth)
+ * "Opnieuw inloggen" in plaats van inloggegevens wijzigen.
+ */
 export function PosConnectionPage() {
   const { id: idParam } = useParams()
+  const routeState = useLocation().state as unknown
   const id = Number(idParam)
   const today = toYmd(new Date())
   const yesterday = shiftDay(today, -1)
 
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
-  const [notice, setNotice] = useState<Notice | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(() => noticeFromState(routeState))
   const [busy, setBusy] = useState<'save' | 'test' | 'import' | null>(null)
   const action = useRef<AbortController | null>(null)
+
+  const oauth = usePosOauth({
+    onDone: (status) => {
+      if (status.status === 'connected' && status.connection) {
+        const updated = status.connection
+        setLoad((current) => (current.kind === 'ready' ? { kind: 'ready', data: { ...current.data, connection: updated } } : current))
+        setNotice(oauthOutcomeNotice(status, connectionName(updated), true))
+      } else {
+        setNotice(oauthOutcomeNotice(status, 'de kassa', true))
+      }
+    },
+    onError: (err) => {
+      const text = oauthStartErrorText(err)
+      if (text) setNotice({ tone: 'error', text })
+    },
+  })
 
   const [editing, setEditing] = useState(false)
   const [label, setLabel] = useState('')
@@ -137,6 +165,15 @@ export function PosConnectionPage() {
 
   const { connection, provider, canUse } = load.data
   const usable = canUse && connection.provider_available
+  const isOauth = connection.auth === 'oauth'
+  const reauthorize = needsReauthorization(connection)
+
+  const loginAgain = () => {
+    action.current?.abort()
+    setBusy(null)
+    setNotice(null)
+    void oauth.start({ connection_id: connection.id })
+  }
   const active = connection.status !== 'disabled'
 
   const start = (kind: 'save' | 'test' | 'import'): AbortController => {
@@ -275,11 +312,13 @@ export function PosConnectionPage() {
               <span>Naam (optioneel)</span>
               <input id="pos-edit-label" type="text" maxLength={100} placeholder={connection.provider_label} value={label} onChange={(e) => setLabel(e.target.value)} />
             </label>
-            <label className="field" htmlFor="pos-edit-location">
-              <span>Locatie-ID (optioneel)</span>
-              <input id="pos-edit-location" type="text" maxLength={191} value={location} onChange={(e) => setLocation(e.target.value)} />
-            </label>
-            {provider && provider.fields.length > 0 && (
+            {!isOauth && (
+              <label className="field" htmlFor="pos-edit-location">
+                <span>Locatie-ID (optioneel)</span>
+                <input id="pos-edit-location" type="text" maxLength={191} value={location} onChange={(e) => setLocation(e.target.value)} />
+              </label>
+            )}
+            {!isOauth && provider && provider.fields.length > 0 && (
               <label className="checkbox">
                 <input type="checkbox" checked={changeCredentials} onChange={(e) => setChangeCredentials(e.target.checked)} />
                 <span>Inloggegevens wijzigen</span>
@@ -340,8 +379,17 @@ export function PosConnectionPage() {
           )}
           {!connection.provider_available && <p className="alert alert-info">Deze kassa wordt niet meer ondersteund. Je kunt de koppeling alleen nog bekijken en verwijderen.</p>}
           {!canUse && <p className="alert alert-info">Kassakoppelingen zitten in de pakketten Plus en Pro. Je opgehaalde omzet blijft zichtbaar.</p>}
-          {usable && (
+          {reauthorize && usable && <p className="muted small">Log opnieuw in bij {connection.provider_label} om de koppeling te herstellen.</p>}
+          {usable && oauth.flow.kind === 'waiting' && (
+            <PosOauthWaiting providerLabel={connection.provider_label} opened={oauth.flow.opened} onReopen={oauth.reopen} onCancel={oauth.cancel} />
+          )}
+          {usable && oauth.flow.kind !== 'waiting' && (
             <div className="button-row">
+              {isOauth && (
+                <button className={`button ${reauthorize ? 'button-primary' : 'button-secondary'}`} type="button" onClick={loginAgain} disabled={oauth.flow.kind === 'starting'}>
+                  {oauth.flow.kind === 'starting' ? 'Inloggen starten…' : 'Opnieuw inloggen'}
+                </button>
+              )}
               <button className="button button-secondary" type="button" onClick={startEditing}>
                 Bewerken
               </button>

@@ -62,7 +62,8 @@ describe('kassakoppeling-API', () => {
 
     const res = await posApi.connections()
     expect(url(fetchMock.mock.calls[0])).toBe(`${BASE}/pos/connections`)
-    expect(res).toEqual({ can_use: false, max_connections: 10, connections: [connection] })
+    // Zonder auth (oudere server): een kassa met velden.
+    expect(res).toEqual({ can_use: false, max_connections: 10, connections: [{ ...connection, auth: 'fields' }] })
 
     expect((await posApi.connections()).connections).toEqual([])
   })
@@ -163,5 +164,51 @@ describe('kassakoppeling-API', () => {
 
     await posApi.revenue(5)
     expect(url(fetchMock.mock.calls[1])).toBe(`${BASE}/pos/connections/5/revenue`)
+  })
+
+  it('een kassa met inloggen heeft auth oauth en geen velden; een verdwenen kassa auth null', async () => {
+    const fetchMock = mockFetch()
+    fetchMock.mockResolvedValueOnce(json(200, { can_use: true, providers: [{ id: 'test_oauth', label: 'Testkassa (inloggen)', auth: 'oauth', fields: [{ key: 'x' }] }] }))
+    fetchMock.mockResolvedValueOnce(json(200, { can_use: true, max_connections: 10, connections: [{ ...connection, auth: 'oauth' }, { ...connection, id: 6, auth: null, provider_available: false }] }))
+
+    expect((await posApi.providers()).providers[0]).toEqual({ id: 'test_oauth', label: 'Testkassa (inloggen)', auth: 'oauth', fields: [] })
+    expect((await posApi.connections()).connections.map((c) => c.auth)).toEqual(['oauth', null])
+  })
+
+  it('POST /pos/oauth/start stuurt provider en label of connection_id', async () => {
+    const fetchMock = mockFetch()
+    const session = { session_id: 'a'.repeat(32), start_url: 'https://horecawaarheid.nl/?hw_pos_oauth=start&session=' + 'a'.repeat(32), expires_at: '2026-12-23T20:10:00+00:00', poll_interval: 2 }
+    fetchMock.mockResolvedValueOnce(json(201, session))
+    fetchMock.mockResolvedValueOnce(json(201, { ...session, poll_interval: undefined }))
+
+    expect(await posApi.oauthStart({ provider: 'test_oauth', label: 'Bar' })).toEqual(session)
+    const call = fetchMock.mock.calls[0]
+    expect(url(call)).toBe(`${BASE}/pos/oauth/start`)
+    expect(call[1]?.method).toBe('POST')
+    expect(JSON.parse(String(call[1]?.body))).toEqual({ provider: 'test_oauth', label: 'Bar' })
+
+    expect((await posApi.oauthStart({ connection_id: 5 })).poll_interval).toBe(2)
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ connection_id: 5 })
+  })
+
+  it('GET /pos/oauth/status geeft de stand, met koppeling en test als het gelukt is', async () => {
+    const fetchMock = mockFetch()
+    fetchMock.mockResolvedValueOnce(json(200, { status: 'pending', error: null, connection: null, test: null, expires_at: '2026-12-23T20:10:00+00:00' }))
+    fetchMock.mockResolvedValueOnce(json(200, { status: 'connected', error: null, connection: { ...connection, auth: 'oauth', status: 'active', last_error: null }, test: { ok: true, error: null }, expires_at: null }))
+    fetchMock.mockResolvedValueOnce(json(200, { status: 'denied', error: { code: 'hw_pos_oauth_denied', message: 'Geen toestemming.' } }))
+    fetchMock.mockResolvedValueOnce(json(200, { status: 'iets' }))
+
+    const pending = await posApi.oauthStatus('abc')
+    expect(url(fetchMock.mock.calls[0])).toBe(`${BASE}/pos/oauth/status?session=abc`)
+    expect(pending).toEqual({ status: 'pending', error: null, connection: null, test: null, expires_at: '2026-12-23T20:10:00+00:00' })
+
+    const connected = await posApi.oauthStatus('abc')
+    expect(connected.status).toBe('connected')
+    expect(connected.connection?.auth).toBe('oauth')
+    expect(connected.test).toEqual({ ok: true, error: null })
+
+    expect(await posApi.oauthStatus('abc')).toEqual({ status: 'denied', error: { code: 'hw_pos_oauth_denied', message: 'Geen toestemming.' }, connection: null, test: null, expires_at: null })
+    // Een onbekende stand telt als mislukt, zodat de app niet blijft wachten.
+    expect((await posApi.oauthStatus('abc')).status).toBe('failed')
   })
 })
