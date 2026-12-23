@@ -1631,3 +1631,16 @@ a.button {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* ---------- Kassakoppeling ---------- */
+
+.pos-sync {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+}
+
+.pos-import-day {
+  padding: 0.5rem 0;
+}

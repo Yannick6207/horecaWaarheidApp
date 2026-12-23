@@ -49,3 +49,24 @@ export function formatChatTime(mysql?: string): string {
   const match = /\s(\d{2}):(\d{2})/.exec(mysql ?? '')
   return match ? `${match[1]}:${match[2]}` : ''
 }
+
+const dateAndTime = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+/** ISO-tijd -> "23 dec 2026, 06:01" in de tijdzone van het toestel. */
+export function formatDateTime(iso: string): string {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? iso : dateAndTime.format(date)
+}
+
+/** Lokale datum als YYYY-MM-DD (niet via toISOString, dat rekent in UTC). */
+export function toYmd(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+/** "2026-12-23" + 1 -> "2026-12-24". Ongeldige invoer komt ongewijzigd terug. */
+export function shiftDay(ymd: string, days: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd)
+  if (!match) return ymd
+  return toYmd(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days))
+}

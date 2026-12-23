@@ -21,6 +21,8 @@ import { MorePage } from './pages/MorePage'
 import { NotesPage } from './pages/NotesPage'
 import { PlansPage } from './pages/PlansPage'
 import { ProfilePage } from './pages/ProfilePage'
+import { PosConnectionPage } from './pages/PosConnectionPage'
+import { PosPage } from './pages/PosPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -52,6 +54,8 @@ export default function App() {
           <Route path="/rapporten" element={<ReportsPage />} />
           <Route path="/rapporten/export" element={<ExportPage />} />
           <Route path="/profiel" element={<ProfilePage />} />
+          <Route path="/kassa" element={<PosPage />} />
+          <Route path="/kassa/:id" element={<PosConnectionPage />} />
           <Route path="/instellingen" element={<SettingsPage />} />
           <Route path="/abonnement" element={<SubscriptionPage />} />
           <Route path="/abonnement/opzeggen" element={<CancelSubscriptionPage />} />

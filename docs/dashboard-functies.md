@@ -62,6 +62,7 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 | 22 | Facturen (lijst, PDF downloaden, factuurgegevens) | shortcode + `admin_post_hw_invoice_download` + nonce | **Ja** (stap 11): `GET /invoices`, `GET /invoices/{id}/pdf` (factuurgegevens niet) |
 | 23 | Account verwijderen | `admin_post_hw_delete_account` + nonce | **Ja**: `/account/delete-preview`, `/account/delete` |
 | 24 | Login, 2FA, uitloggen, registreren | formulier-post | **Ja**: `/auth/*`, `/me` |
+| 25 | Kassakoppeling (omzet uit de kassa) | nieuw, geen websitescherm | **Ja** (plugin 364b2f9, branch `feature/pos-basis`): `/pos/providers`, `/pos/connections(/{id}(/delete\|/test\|/import\|/revenue))`; schermen `/kassa` en `/kassa/:id` |
 | — | Rol en rechten | — | **Ja** (stap 13): `role` en `permissions` in `/me` en in de loginrespons |
 | — | Supportpaneel `/support/*` | REST, alleen beheerders en medewerkers | **Ja** (stap 14): Bearer op de bestaande routes; schermen `/support`, `/support/tickets/:id`, `/support/klanten/:id` |
 | — | Backoffice/notities | `admin_post_*`, alleen `manage_options` | **Ja** (stap 15, plugin 838944b): `GET /backoffice`, `POST /backoffice/tasks(/{id}(/status\|/delete))`, `POST /backoffice/notes(/{id}(/delete))`; scherm `/notities` |
@@ -383,6 +384,18 @@ De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **M
 
 - **Bearer-endpoint:** **ja**: `/auth/login`, `/auth/two-factor`, `/auth/refresh`, `/auth/logout`, `/auth/register`, `/me`. Staat al in de app.
 - **Nog niet in de app:** wachtwoord vergeten (`includes/password-reset.php`). Op de website gaat dit via formulier-post. Voor de app is het openen van de websitepagina in de browser voldoende (zie open vraag 7).
+
+## 25. Kassakoppeling
+
+- **Plugin:** `includes/pos/` en `includes/api/api-routes-pos.php` op branch `feature/pos-basis` (zie de README van de plugin, "Kassakoppelingen"). Elke ochtend rond 06:00 haalt WP-Cron de laatste 3 dagen op en zet ze om naar dagregistraties; handinvoer wint altijd.
+- **Pakket:** Plus en Pro (`pos_integration`). Zonder pakket blijven koppelingen en opgehaalde omzet zichtbaar en te verwijderen; koppelen, wijzigen, testen en ophalen geven 403. Op iOS en Android staat er dan alleen de melding, zonder abonnementsknop (`UpgradeLink`).
+- **In de app (`src/api/pos.ts`, `src/pages/PosPage.tsx`, `src/pages/PosConnectionPage.tsx`):**
+  - `/kassa` (onder "Meer", vanaf 900px in de zijbalk): koppelingen met status, laatste ophaalmoment en foutmelding; kassa koppelen met de velden die de kassa zelf beschrijft (`GET /pos/providers`; geheime velden als wachtwoordveld), meteen getest; verbinding testen, aan/uit en verwijderen (met bevestiging).
+  - `/kassa/:id`: gegevens, bewerken (naam, locatie, en na "Inloggegevens wijzigen" nieuwe inloggegevens; een leeg geheim veld houdt de opgeslagen waarde), omzet ophalen voor een periode (standaard de 7 dagen t/m gisteren, max. 31) met het resultaat per dag, en de opgehaalde omzet (standaard 14 dagen, max. 92) met bedragen, btw per tarief en de syncstatus per dag.
+  - Testen en ophalen mogen eens per minuut per koppeling: bij 429 toont de app de wachttijd.
+  - De inloggegevens gaan alleen naar de server en komen nooit terug.
+- **Nog niet:** een echte kassa (er is alleen de testkassa, alleen op dev/lokaal met `HW_POS_ENABLE_TEST_PROVIDER`). Zonder kassa toont `/kassa` "Er zijn op dit moment nog geen kassa's beschikbaar om te koppelen."
+- **Nog te testen op toestellen** (Android, iOS, Windows): zie TESTCHECKLIST.md, test 24.
 
 ---
 

@@ -69,6 +69,13 @@ const icons = {
       <path d="M9 21v-6h6v6" />
     </svg>
   ),
+  pos: (
+    <svg {...iconProps}>
+      <rect x="4" y="11" width="16" height="10" rx="1.5" />
+      <path d="M7 11V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v6" />
+      <path d="M10 7h4M8 15h2M14 15h2M8 18h8" />
+    </svg>
+  ),
   settings: (
     <svg {...iconProps}>
       <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" />
@@ -117,6 +124,7 @@ export const MORE_ITEMS: MoreItem[] = [
   { to: '/adviezen', label: 'Adviezen', icon: icons.advice, wideOnly: true, description: 'Adviezen op basis van je cijfers' },
   { to: '/rapporten', label: 'Rapporten', icon: icons.reports, wideOnly: true, description: 'Trends, grafiek en exporteren' },
   { to: '/profiel', label: 'Bedrijfsprofiel', icon: icons.profile, wideOnly: true, description: 'Bedrijfsgegevens en KPI-richtlijnen' },
+  { to: '/kassa', label: 'Kassakoppeling', icon: icons.pos, wideOnly: true, description: 'Dagomzet automatisch uit je kassa' },
   { to: '/instellingen', label: 'Instellingen', icon: icons.settings, wideOnly: true, description: 'Meldingen, beveiliging en export' },
   { to: '/abonnement', label: 'Abonnement', icon: icons.subscription, wideOnly: true, description: 'Status, verbruik, betalingen en facturen' },
 ]
