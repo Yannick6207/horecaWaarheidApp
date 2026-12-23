@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { exportsApi, type ExportFormat, type ExportOptions, type ExportSelection, type ExportTemplate } from '../api/exports'
+import { REPORT_PERIODS, type ReportPeriod } from '../api/reports'
 import { isApiError } from '../api/http'
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import { sitePage } from '../config'
@@ -20,17 +21,46 @@ type Busy = 'download' | 'mail' | null
 /** De export-instellingen kunnen current_quarter/current_year bevatten: dezelfde periode als quarter/year. */
 const PERIOD_ALIASES: Record<string, string> = { current_quarter: 'quarter', current_year: 'year' }
 
+/** De gekozen periode van het rapportscherm (router-state van de knop Exporteren). */
+export interface ReportExportContext {
+  period: ReportPeriod
+  /** Bijv. 2026-W48, 2026-11, 2026-Q4 of 2026. */
+  anchor: string
+  /** Bijv. "November 2026". */
+  label: string
+}
+
+/** De exportperiode die bij een rapporttype hoort (zoals de rapportpagina op de website). */
+const REPORT_EXPORT_PERIODS: Record<ReportPeriod, string> = { week: 'current_week', month: 'current_month', quarter: 'quarter', year: 'year' }
+
+/** Waarde van de keuze "periode uit het rapport" in de keuzelijst. */
+const REPORT_OPTION = 'report'
+
+function reportContext(state: unknown): ReportExportContext | null {
+  if (!state || typeof state !== 'object') return null
+  const { period, anchor, label } = state as Record<string, unknown>
+  if (typeof period !== 'string' || !(REPORT_PERIODS as readonly string[]).includes(period)) return null
+  if (typeof anchor !== 'string' || anchor === '' || typeof label !== 'string' || label === '') return null
+  return { period: period as ReportPeriod, anchor, label }
+}
+
 const PARTS = [
   { key: 'include_financials', label: 'Financiële gegevens' },
   { key: 'include_contracts', label: 'Contracten' },
   { key: 'include_advices', label: 'Adviezen' },
 ] as const
 
-/** Startkeuze uit de export-instellingen, met een beschikbaar formaat als dat kan. */
-function initialSelection(options: ExportOptions): ExportSelection {
+/**
+ * Startkeuze uit de export-instellingen, met een beschikbaar formaat als dat kan.
+ * Vanaf het rapportscherm: de periode van het rapport (zoals de exportknoppen op de website).
+ */
+function initialSelection(options: ExportOptions, report: ReportExportContext | null): ExportSelection {
   const { defaults, formats, periods } = options
   const preferred = formats.find((f) => f.key === defaults.format)
   const format = preferred?.available ? preferred.key : (formats.find((f) => f.available)?.key ?? preferred?.key ?? formats[0]?.key ?? 'pdf')
+  if (report && periods.some((p) => p.key === REPORT_EXPORT_PERIODS[report.period])) {
+    return { ...defaults, format, period: REPORT_EXPORT_PERIODS[report.period], anchor: report.anchor, template: 'default' }
+  }
   const alias = PERIOD_ALIASES[defaults.period] ?? defaults.period
   const period = periods.some((p) => p.key === alias) ? alias : (periods[0]?.key ?? alias)
   return { ...defaults, format, period, template: 'default' }
@@ -43,6 +73,8 @@ function upgradeUrl(url: unknown): string {
 
 /** Export van rapport en gegevens als PDF, Excel, CSV of JSON, en de PDF mailen (zoals op de website). */
 export function ExportPage() {
+  const location = useLocation()
+  const [report] = useState(() => reportContext(location.state))
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
   const [selection, setSelection] = useState<ExportSelection | null>(null)
@@ -61,7 +93,7 @@ export function ExportPage() {
       .options(controller.signal)
       .then((options) => {
         if (controller.signal.aborted) return
-        setSelection(initialSelection(options))
+        setSelection(initialSelection(options, report))
         setLoad({ kind: 'ready', options })
       })
       .catch((err: unknown) => {
@@ -71,7 +103,7 @@ export function ExportPage() {
       })
 
     return () => controller.abort()
-  }, [reloadKey])
+  }, [reloadKey, report])
 
   useEffect(() => () => action.current?.abort(), [])
 
@@ -155,6 +187,13 @@ export function ExportPage() {
   const update = (patch: Partial<ExportSelection>) => {
     setSelection({ ...selection, ...patch })
     setNotice(null)
+  }
+
+  const reportPeriod = report && options.periods.some((p) => p.key === REPORT_EXPORT_PERIODS[report.period]) ? report : null
+
+  const choosePeriod = (value: string) => {
+    if (value === REPORT_OPTION && reportPeriod) update({ period: REPORT_EXPORT_PERIODS[reportPeriod.period], anchor: reportPeriod.anchor })
+    else update({ period: value, anchor: undefined })
   }
 
   const download = () => {
@@ -252,7 +291,8 @@ export function ExportPage() {
 
         <label className="field">
           <span>Periode</span>
-          <select value={selection.period} onChange={(e) => update({ period: e.target.value })}>
+          <select value={selection.anchor ? REPORT_OPTION : selection.period} onChange={(e) => choosePeriod(e.target.value)}>
+            {reportPeriod && <option value={REPORT_OPTION}>{reportPeriod.label} (uit het rapport)</option>}
             {options.periods.map((p) => (
               <option key={p.key} value={p.key}>
                 {p.label}

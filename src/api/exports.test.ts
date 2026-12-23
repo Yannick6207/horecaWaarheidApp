@@ -75,6 +75,21 @@ describe('export-API', () => {
     expect(new TextDecoder().decode(res.data)).toBe('%PDF-1.4')
   })
 
+  it('download en mail: het anker van het rapportscherm gaat mee; Excel heet standaard .xlsx', async () => {
+    const fetchMock = mockFetch()
+    fetchMock.mockResolvedValueOnce(file('PK', { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+    fetchMock.mockResolvedValueOnce(json(200, { status: 'sent', email: 'eigenaar@example.nl', template: 'default' }))
+
+    const res = await exportsApi.download({ ...selection, format: 'xls', period: 'current_month', anchor: '2026-11' })
+    expect(url(fetchMock.mock.calls[0])).toBe(
+      `${BASE}/exports?format=xls&period=current_month&anchor=2026-11&include_financials=1&include_contracts=0&include_advices=1`,
+    )
+    expect(res.filename).toBe('horecawaarheid-export.xlsx')
+
+    await exportsApi.mail({ ...selection, template: 'default', period: 'current_month', anchor: '2026-11' })
+    expect(body(fetchMock.mock.calls[1])).toMatchObject({ period: 'current_month', anchor: '2026-11' })
+  })
+
   it('download: het sjabloon gaat alleen mee bij PDF; zonder Content-Disposition een standaardnaam', async () => {
     const fetchMock = mockFetch()
     fetchMock.mockResolvedValueOnce(file('a;b', { 'Content-Type': 'text/csv; charset=UTF-8' }))

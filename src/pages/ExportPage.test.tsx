@@ -70,13 +70,13 @@ async function flush() {
   })
 }
 
-async function mount() {
+async function mount(state?: unknown) {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
   await act(async () => {
     root.render(
-      <MemoryRouter initialEntries={['/rapporten/export']}>
+      <MemoryRouter initialEntries={[{ pathname: '/rapporten/export', state }]}>
         <Routes>
           <Route path="/rapporten/export" element={<ExportPage />} />
           <Route path="/rapporten" element={<p>Rapportscherm</p>} />
@@ -173,6 +173,50 @@ describe('ExportPage', () => {
     )
     expect(save).toHaveBeenCalledWith(pdfFile)
     expect(container.querySelector('[role="status"]')?.textContent).toContain('Opgeslagen: horecawaarheid-rapport-7.pdf')
+  })
+
+  it('vanaf het rapportscherm: de gekozen periode van het rapport, en terug naar een gewone periode', async () => {
+    api.options.mockResolvedValue(options)
+    api.download.mockResolvedValue(pdfFile)
+    api.mail.mockResolvedValueOnce({ status: 'sent', email: 'eigenaar@example.nl', template: 'default' })
+    save.mockResolvedValue('saved')
+    await mount({ period: 'month', anchor: '2026-11', label: 'November 2026' })
+
+    const select = container.querySelector('select')!
+    expect(select.value).toBe('report')
+    expect(select.options[0].textContent).toBe('November 2026 (uit het rapport)')
+    await click(button('Downloaden'))
+    expect(api.download.mock.calls[0][0]).toMatchObject({ period: 'current_month', anchor: '2026-11' })
+
+    await click(button('Mail rapport'))
+    await click(button('Versturen'))
+    expect(api.mail.mock.calls[0][0]).toMatchObject({ period: 'current_month', anchor: '2026-11' })
+
+    await choose(select, 'previous_month')
+    await click(button('Downloaden'))
+    expect(api.download.mock.calls[1][0].period).toBe('previous_month')
+    expect(api.download.mock.calls[1][0].anchor).toBeUndefined()
+
+    await choose(select, 'report')
+    await click(button('Downloaden'))
+    expect(api.download.mock.calls[2][0]).toMatchObject({ period: 'current_month', anchor: '2026-11' })
+  })
+
+  it('een kwartaal uit het rapport wordt de periode quarter; een ongeldige state telt niet', async () => {
+    api.options.mockResolvedValue(options)
+    api.download.mockResolvedValue(pdfFile)
+    await mount({ period: 'quarter', anchor: '2026-Q3', label: 'Kwartaal 3 2026' })
+    await click(button('Downloaden'))
+    expect(api.download.mock.calls[0][0]).toMatchObject({ period: 'quarter', anchor: '2026-Q3' })
+    act(() => root.unmount())
+    container.remove()
+
+    await mount({ period: 'dag', anchor: '2026-11-01', label: 'x' })
+    const select = container.querySelector('select')!
+    expect(select.value).toBe('current_month')
+    expect(Array.from(select.options).some((o) => o.value === 'report')).toBe(false)
+    await click(button('Downloaden'))
+    expect(api.download.mock.calls[1][0].anchor).toBeUndefined()
   })
 
   it('het sjabloon staat alleen bij PDF; op een telefoon heet de knop Delen en volgt er geen melding', async () => {

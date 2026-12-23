@@ -64,12 +64,15 @@ export function ReportsPage() {
   // Nieuwste eerst in de keuzelijst; de website toont de oudste eerst.
   const anchors = [...(options.find((option) => option.key === period)?.anchors ?? [])].reverse()
   const selectedAnchor = anchor ?? (load.kind === 'ready' && load.data.period === period ? load.data.anchor : anchors[0]?.key ?? '')
+  const selectedLabel = anchors.find((option) => option.key === selectedAnchor)?.label ?? ''
+  // De export gaat over de gekozen periode, zoals de exportknoppen op de website.
+  const exportState = selectedAnchor && selectedLabel ? { period, anchor: selectedAnchor, label: selectedLabel } : undefined
 
   return (
     <main className="content">
       <div className="page-header">
         <h1>Rapporten</h1>
-        <Link className="button button-secondary" to="/rapporten/export">
+        <Link className="button button-secondary" to="/rapporten/export" state={exportState}>
           Exporteren
         </Link>
       </div>

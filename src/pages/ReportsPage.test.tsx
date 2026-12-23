@@ -1,6 +1,6 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/http'
 import { reportsApi, type ReportRow, type ReportsOverview } from '../api/reports'
@@ -74,6 +74,11 @@ const emptyMonth: ReportsOverview = {
 let container: HTMLDivElement
 let root: Root
 
+/** Doel van de knop Exporteren: toont de meegegeven router-state. */
+function ExportTarget() {
+  return <p data-testid="export-state">{JSON.stringify(useLocation().state ?? null)}</p>
+}
+
 const norm = (value: string | null | undefined) => (value ?? '').replace(/\s/g, ' ')
 const text = () => norm(container.textContent)
 
@@ -93,6 +98,7 @@ async function mount() {
         <Routes>
           <Route path="/rapporten" element={<ReportsPage />} />
           <Route path="/invoer" element={<p>Invoerscherm</p>} />
+          <Route path="/rapporten/export" element={<ExportTarget />} />
         </Routes>
       </MemoryRouter>,
     )
@@ -131,6 +137,17 @@ afterEach(() => {
 })
 
 describe('ReportsPage', () => {
+  it('Exporteren geeft de gekozen periode van het rapport mee', async () => {
+    api.overview.mockResolvedValue(month)
+    await mount()
+
+    await choose(container.querySelector('select')!, '2026-11')
+    const link = Array.from(container.querySelectorAll('a')).find((a) => a.textContent === 'Exporteren')!
+    await click(link)
+
+    expect(JSON.parse(container.querySelector('[data-testid="export-state"]')!.textContent!)).toEqual({ period: 'month', anchor: '2026-11', label: 'November 2026' })
+  })
+
   it('laadstatus, daarna KPI\'s, grafiek, analyse en tabel', async () => {
     let resolve!: (value: ReportsOverview) => void
     api.overview.mockReturnValueOnce(new Promise((r) => (resolve = r)))
