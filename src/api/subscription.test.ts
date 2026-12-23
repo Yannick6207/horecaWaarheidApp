@@ -111,14 +111,17 @@ describe('abonnement-API', () => {
         }),
       )
       .mockResolvedValueOnce(json(200, { cancellable: false, message: 'Er is geen actief betaald abonnement om op te zeggen.' }))
+      .mockResolvedValueOnce(json(200, { cancellable: false, already_cancelled: true, message: 'Je abonnement is opgezegd en blijft actief tot 01-03-2027.', reasons: [] }))
 
     const yes = await subscriptionApi.cancelPreview()
     const no = await subscriptionApi.cancelPreview()
+    const already = await subscriptionApi.cancelPreview()
 
     expect(url(fetchMock.mock.calls[0])).toBe(`${BASE}/subscription/cancel-preview`)
     expect(yes.cancellable).toBe(true)
     if (yes.cancellable) expect(yes.confirmation).toEqual({ title: 'Weet je het zeker?', text: 'Tekst', payments: '' })
-    expect(no).toEqual({ cancellable: false, message: 'Er is geen actief betaald abonnement om op te zeggen.', reasons: [] })
+    expect(no).toEqual({ cancellable: false, already_cancelled: false, message: 'Er is geen actief betaald abonnement om op te zeggen.', reasons: [] })
+    expect(already).toEqual({ cancellable: false, already_cancelled: true, message: 'Je abonnement is opgezegd en blijft actief tot 01-03-2027.', reasons: [] })
   })
 
   it('POST /subscription/cancel met reden en toelichting als JSON', async () => {

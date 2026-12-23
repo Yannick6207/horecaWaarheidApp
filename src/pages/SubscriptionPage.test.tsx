@@ -377,6 +377,26 @@ describe('SubscriptionPage', () => {
     expect(card('extra-capaciteit').textContent).toContain('Geen extra capaciteit actief.')
   })
 
+  it('extra gebruiker al gestopt (409, open vraag 16c): melding en de lijst opnieuw opgehaald', async () => {
+    api.get.mockResolvedValueOnce(subscription)
+    api.addons.mockReset()
+    api.addons.mockResolvedValueOnce(addons).mockResolvedValueOnce({ ...addons, extra_users: [{ ...addons.extra_users[0], can_cancel: false }] })
+    api.cancelAddon.mockRejectedValueOnce(
+      new ApiError(409, 'hw_addon_already_cancelled', 'De extra gebruiker is al opgezegd en blijft beschikbaar tot het einde van de betaalde maand.'),
+    )
+    await mount()
+
+    await click(button('Opzeggen', card('extra-capaciteit')))
+    await click(button('Opzeggen', container.querySelector<HTMLElement>('[role="alertdialog"]')!))
+
+    expect(api.addons).toHaveBeenCalledTimes(2)
+    expect(card('extra-capaciteit').querySelector('[role="status"]')?.textContent).toBe(
+      'De extra gebruiker is al opgezegd en blijft beschikbaar tot het einde van de betaalde maand.',
+    )
+    expect(card('extra-capaciteit').querySelector('[role="alert"]')).toBeNull()
+    expect(Array.from(card('extra-capaciteit').querySelectorAll('button')).some((b) => b.textContent === 'Opzeggen')).toBe(false)
+  })
+
   it('opgezegd: "Actief tot", geen Opzeggen en de melding van het opzegscherm', async () => {
     api.get.mockResolvedValueOnce({ ...subscription, is_cancelled: true, can_cancel: false, active_until_label: '01-03-2027', auto_renew_label: 'Niet actief' })
     await mount({ notice: 'Je abonnement is opgezegd en blijft actief tot 01-03-2027.' })

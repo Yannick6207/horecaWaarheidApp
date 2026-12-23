@@ -95,14 +95,19 @@ export function CancelSubscriptionPage() {
       <main className="content">
         {header}
         <section className="card">
-          <p className="alert alert-warning">{preview.message || 'Er is geen actief betaald abonnement om op te zeggen.'}</p>
+          {/* Al opgezegd (open vraag 15b): de melding met de einddatum, zonder formulier. */}
+          <p className={preview.already_cancelled ? 'alert alert-success' : 'alert alert-warning'}>
+            {preview.message || 'Er is geen actief betaald abonnement om op te zeggen.'}
+          </p>
           <div className="button-row">
             <Link className="button button-secondary" to="/abonnement">
               Naar Mijn abonnement
             </Link>
-            <button className="button button-secondary" type="button" onClick={retry}>
-              Opnieuw proberen
-            </button>
+            {!preview.already_cancelled && (
+              <button className="button button-secondary" type="button" onClick={retry}>
+                Opnieuw proberen
+              </button>
+            )}
           </div>
         </section>
       </main>
@@ -144,7 +149,9 @@ export function CancelSubscriptionPage() {
         }
         if (isApiError(err) && err.code === 'hw_subscription_not_cancellable') {
           // Intussen opgezegd (bijv. op de website): toon de melding van de server.
-          setLoad({ kind: 'ready', preview: { cancellable: false, message: err.message, reasons: preview.reasons } })
+          setLoad({ kind: 'ready', preview: { cancellable: false, already_cancelled: false, message: err.message, reasons: preview.reasons } })
+          // En haal de opzeggegevens opnieuw op, zodat "al opgezegd" als zodanig getoond wordt.
+          retry()
           return
         }
         setError(isApiError(err) ? err.message : 'De opzegging kon niet worden verwerkt. Probeer het opnieuw.')
