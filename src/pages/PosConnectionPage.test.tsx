@@ -1,6 +1,6 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/http'
 import { posApi, type PosConnection, type PosConnectionsOverview, type PosRevenueDay } from '../api/pos'
@@ -67,13 +67,25 @@ async function flush() {
   })
 }
 
-async function mount(path = '/kassa/5') {
+let routeState: unknown
+let routeKey: string
+
+/** Houdt de huidige navigate-state en locatiesleutel bij voor de tests. */
+function LocationProbe() {
+  const location = useLocation()
+  routeState = location.state
+  routeKey = location.key
+  return null
+}
+
+async function mount(path = '/kassa/5', state?: unknown) {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
   await act(async () => {
     root.render(
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={[{ pathname: path, state }]}>
+        <LocationProbe />
         <Routes>
           <Route path="/kassa/:id" element={<PosConnectionPage />} />
         </Routes>
@@ -280,6 +292,23 @@ describe('PosConnectionPage', () => {
     expect(text()).not.toContain('Deze koppeling staat uit.')
     expect(button('Tonen').disabled).toBe(false)
     expect(text()).toContain('Nog geen omzet opgehaald in deze periode.')
+  })
+
+  it('melding uit de navigate-state: getoond en daarna uit de state gewist (verversen toont hem niet opnieuw)', async () => {
+    api.connections.mockResolvedValue(overview())
+    await mount('/kassa/5', { notice: { tone: 'success', text: 'Bar is gekoppeld en de verbinding werkt.' } })
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('Bar is gekoppeld en de verbinding werkt.')
+    expect(routeState).toBeNull()
+    const keyAfterClear = routeKey
+    await flush()
+    expect(routeKey).toBe(keyAfterClear) // geen herhaald navigeren
+    expect(api.connections).toHaveBeenCalledTimes(1) // de koppeling wordt niet opnieuw geladen
+    act(() => root.unmount())
+    container.remove()
+
+    // Verversen: dezelfde URL zonder state.
+    await mount('/kassa/5', null)
+    expect(text()).not.toContain('is gekoppeld en de verbinding werkt')
   })
 
   it('onbekende koppeling', async () => {

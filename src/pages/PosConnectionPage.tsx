@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useLocation, useParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { isApiError } from '../api/http'
 import { posApi, type PosConnection, type PosImportResult, type PosProvider, type PosRevenueDay, type PosRevenueOverview } from '../api/pos'
 import { BackLink } from '../components/BackLink'
@@ -42,7 +42,9 @@ function noticeFromState(state: unknown): Notice | null {
  */
 export function PosConnectionPage() {
   const { id: idParam } = useParams()
-  const routeState = useLocation().state as unknown
+  const routeLocation = useLocation()
+  const routeState = routeLocation.state as unknown
+  const navigate = useNavigate()
   const id = Number(idParam)
   const today = toYmd(new Date())
   const yesterday = shiftDay(today, -1)
@@ -131,6 +133,14 @@ export function PosConnectionPage() {
   }, [id, revenuePeriod, revenueKey])
 
   useEffect(() => () => action.current?.abort(), [])
+
+  // De melding uit de navigate-state is al overgenomen; wis de state, zodat
+  // verversen of terugkeren naar deze pagina hem niet opnieuw toont.
+  useEffect(() => {
+    if (noticeFromState(routeState)) {
+      navigate({ pathname: routeLocation.pathname, search: routeLocation.search, hash: routeLocation.hash }, { replace: true, state: null })
+    }
+  }, [routeState, routeLocation.pathname, routeLocation.search, routeLocation.hash, navigate])
 
   const back = <BackLink to="/kassa">Kassakoppeling</BackLink>
 
