@@ -46,6 +46,7 @@ const MOBILE_BY_CODE: Record<string, string> = {
   hw_chat_subscription_required: MOBILE_NOTICES.notInPlan,
   hw_chat_support_subscription_required: MOBILE_NOTICES.notInPlan,
   hw_financial_feature_required: MOBILE_NOTICES.notInPlan,
+  hw_costs_feature_required: MOBILE_NOTICES.notInPlan,
   hw_export_feature_required: MOBILE_NOTICES.formatNotInPlan,
   // error_code van een analyse die via cron op de limiet stuitte (analysis-runner.php).
   analysis_limit_reached: MOBILE_NOTICES.analysisLimit,

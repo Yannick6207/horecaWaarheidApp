@@ -5,6 +5,7 @@ import { REPORT_PERIODS, reportsApi, type ReportKpi, type ReportPeriod, type Rep
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import { ReportChart } from '../components/ReportChart'
 import { formatEuro, formatPercent } from '../lib/format'
+import { useReloadOnFinancialChange } from '../lib/costsStore'
 
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: ReportsOverview }
 
@@ -32,6 +33,8 @@ export function ReportsPage() {
   const [anchor, setAnchor] = useState<string | null>(null)
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
+  // Kostenposten gewijzigd: opnieuw laden.
+  useReloadOnFinancialChange(setReloadKey)
   // De keuzes blijven staan terwijl een andere periode laadt.
   const [options, setOptions] = useState<ReportPeriodOption[]>([])
 

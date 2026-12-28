@@ -14,12 +14,17 @@ import {
   type FinancialPreview,
   type WeekRegistration,
 } from '../api/financial'
+import { Link } from 'react-router'
 import { isApiError } from '../api/http'
+import { useAuth } from '../auth/authContext'
+import { POS_PATH } from '../components/navigation'
+import { usePosAvailable } from '../components/usePosAvailable'
 import { FieldError } from '../components/FieldError'
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import { formatDay, formatEuro, formatPercent } from '../lib/format'
 import { UpgradeLink } from '../components/UpgradeLink'
 import { purchaseErrorText } from '../native/purchaseLinks'
+import { useReloadOnFinancialChange } from '../lib/costsStore'
 
 /** Zo lang na de laatste toetsaanslag rekent de server de invoer door. */
 export const PREVIEW_DEBOUNCE_MS = 400
@@ -65,8 +70,13 @@ function fieldsFor(mode: FinancialMode): readonly AmountField[] {
 }
 
 export function FinancialPage() {
+  const { user } = useAuth()
+  // Knop "Kassakoppeling" alleen als er een kassa te koppelen is (zoals vroeger het menu-item).
+  const posAvailable = usePosAvailable(user?.id)
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
+  // Kostenposten gewijzigd: opnieuw laden.
+  useReloadOnFinancialChange(setReloadKey)
   const [mode, setMode] = useState<FinancialMode>('daily')
   const [date, setDate] = useState('')
   const [amounts, setAmounts] = useState<Amounts>({})
@@ -212,6 +222,11 @@ export function FinancialPage() {
     <main className="content">
       <div className="page-header">
         <h1>Financiële invoer</h1>
+        {posAvailable && (
+          <Link className="button button-secondary" to={POS_PATH}>
+            Kassakoppeling
+          </Link>
+        )}
       </div>
 
       <section className="card">

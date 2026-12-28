@@ -3,7 +3,9 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/authContext'
 import logo from '../assets/logo.png'
 import { permissionsOf } from '../auth/permissions'
+import { useCostsPendingCount } from '../lib/costsStore'
 import { isMorePath, MORE_PATH, navItemsFor, type NavItem } from './navigation'
+import { NavCount } from './NavCount'
 
 const itemClass = (item: NavItem) => (item.wideOnly ? 'nav-item-wide' : item.narrowOnly ? 'nav-item-narrow' : undefined)
 
@@ -14,6 +16,11 @@ const itemClass = (item: NavItem) => (item.wideOnly ? 'nav-item-wide' : item.nar
  * - Breder dan 900px (Tauri, tablet, browser): zijbalk links met alle schermen.
  * Welke variant zichtbaar is, regelt de CSS; er is één navigatie in de DOM.
  */
+/** Of een item ook actief is door activeFor (NavLink kent alleen de eigen route). */
+function isAlsoActive(item: NavItem, pathname: string): boolean {
+  return (item.activeFor ?? []).some((path) => pathname === path || pathname.startsWith(`${path}/`))
+}
+
 export function AppLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
@@ -30,6 +37,7 @@ export function AppLayout() {
   // Op de telefoon staat "Meer" ook aan bij de schermen die eronder vallen.
   const moreActive = isMorePath(pathname)
   const navItems = navItemsFor(permissionsOf(user))
+  const costsPending = useCostsPendingCount(user?.id)
 
   return (
     <div className="layout">
@@ -51,6 +59,7 @@ export function AppLayout() {
               <>
                 {item.icon}
                 <span>{item.label}</span>
+                {item.count === 'costs' && <NavCount count={costsPending} label="te bevestigen" />}
               </>
             )
             return (
@@ -61,7 +70,7 @@ export function AppLayout() {
                     {content}
                   </Link>
                 ) : (
-                  <NavLink to={item.to} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+                  <NavLink to={item.to} className={({ isActive }) => `nav-link${isActive || isAlsoActive(item, pathname) ? ' active' : ''}`}>
                     {content}
                   </NavLink>
                 )}
