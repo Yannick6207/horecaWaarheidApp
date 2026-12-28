@@ -423,7 +423,14 @@ De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **M
   - Is `contract_einddatum` voorbij en is er geen stopdatum: `needs_running_check`, de app vraagt "Loopt dit contract nog?" (`POST …/costs/running`).
   - Cron elke nacht om 01:00.
 - **API** (Bearer, alleen eigen contracten; schrijven vraagt `financial_input`, behalve `/details`): `GET`/`POST /contracts/{id}/costs`, `POST /contracts/{id}/costs/amounts`, `POST /contracts/{id}/costs/amounts/delete` (POST vanwege CORS), `POST /contracts/{id}/costs/running`, `POST /contracts/{id}/details` (einddatum en leverancier). Alle schrijfroutes kennen `dry_run=1`. `GET /contracts` geeft per contract `supplier` en `costs`; `GET /costs` geeft bij een contractpost `contract` `{id, name}`.
-- **App:** nog niets; komt na de plugin.
+- **App:** branch `feature/contract-costs` (vanaf `feature/costs-screen`). API in `src/api/contractCosts.ts`, scherm in `src/components/ContractCosts.tsx` en `ContractDetailsCard.tsx`, hulpjes in `src/lib/contractCosts.ts`.
+  - Contractdetail: blok "Contractgegevens" (einddatum en leverancier via `/details`, ook zonder `can_write`, met de uitleg einddatum ↔ "Kosten stoppen op") en blok "Meetellen als vaste kosten": aanzetten (kostensoort uit `default_category`, leverancier verplicht, bedrag excl. btw met 0/9/21%, periode, ingangsdatum, optioneel "Kosten stoppen op", "Automatisch bevestigen" standaard aan), "Nieuw bedrag vanaf", bedragregel verwijderen (niet de laatste), instellingen, uitzetten, laatste posten en `last_error`.
+  - Het weekbedrag komt altijd van de server: dry_run 400 ms na het typen, een ouder antwoord wordt genegeerd. Fouten van een dry run (400 en 409) staan bij het veld, zonder dialoog. De dry run bij aanzetten stuurt geen `enabled` mee, zodat het weekbedrag ook verschijnt als de leverancier nog leeg is; leverancier verplicht controleert de app en het echte verzoek.
+  - 409 `hw_contract_costs_after_end`: dialoog met "Alles laten staan" (`keep`) of gekozen hele weken weigeren (`reject` + `reject_ids`); een gedeeltelijke week is niet te kiezen en toont het voorgestelde bedrag met een link naar die week in Kosten. `rejected[]` wordt per post nagekeken.
+  - "Loopt dit contract nog?" op de detailpagina en als markering in de contractenlijst; de lijst toont ook "Vaste kosten: € x per week incl. btw".
+  - Kosten: "Contract · naam" met link of "Contract (verwijderd)", label "Automatisch bevestigd", niet-blokkerende waarschuwingen bij `cost_overlap`/`contract_overlap` en direct na invoeren (`warnings[]`), en `/kosten?week=…&status=…` om naar één week te linken.
+  - Geen antwoord (time-out 30 s, netwerk, 502-504): gegevens verversen, niet opnieuw versturen. Na elke wijziging: badge, Kosten, dashboard, rapporten, invoer en adviezen opnieuw (`costsChangedElsewhere`). `hw_contract_costs_feature_required` staat in `purchaseLinks` (iOS en Android: vaste melding zonder knop).
+  - Nog niet op dev of toestellen getest.
 
 ---
 

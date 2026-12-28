@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { contractsApi, type ContractAnalysis, type ContractDetail } from '../api/contracts'
+import { contractCosts, contractCostsApi } from '../api/contractCosts'
 import { ApiError } from '../api/http'
 import { openExternal } from '../native/openExternal'
 import { getPlatform } from '../platform'
@@ -12,6 +13,14 @@ vi.mock('../api/contracts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/contracts')>()),
   contractsApi: { list: vi.fn(), detail: vi.fn(), status: vi.fn(), reanalyse: vi.fn(), remove: vi.fn() },
 }))
+vi.mock('../api/contractCosts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/contractCosts')>()),
+  contractCostsApi: { get: vi.fn(), update: vi.fn(), addAmount: vi.fn(), deleteAmount: vi.fn(), running: vi.fn(), details: vi.fn() },
+}))
+vi.mock('../auth/authContext', async () => {
+  const { me } = await import('../test/helpers')
+  return { useAuth: () => ({ user: me }) }
+})
 vi.mock('../native/openExternal', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../native/openExternal')>()),
   openExternal: vi.fn(),
@@ -143,6 +152,8 @@ beforeEach(() => {
   api.remove.mockReset()
   vi.mocked(openExternal).mockReset().mockResolvedValue(undefined)
   vi.mocked(getPlatform).mockReturnValue('web')
+  // Vaste kosten staan uit; die worden in components/ContractCosts.test.tsx getest.
+  vi.mocked(contractCostsApi.get).mockReset().mockResolvedValue(contractCosts({ contract_id: 12, supported: true, can_write: true, today: '2026-12-28', costs: { enabled: false }, items: [] }))
 })
 
 afterEach(() => {
@@ -359,5 +370,49 @@ describe('ContractDetailPage', () => {
     await click(button('Ja, verwijderen'))
     expect(container.querySelector('[role="alertdialog"]')).toBeNull()
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('kon niet worden verwijderd')
+  })
+  it('contractgegevens wijzigen via /details werkt ook bij can_write=false', async () => {
+    api.detail.mockResolvedValue(detail(analyzed))
+    vi.mocked(contractCostsApi.get).mockResolvedValue(contractCosts({ contract_id: 12, supported: true, can_write: false, today: '2026-12-28', costs: { enabled: false }, items: [] }))
+    vi.mocked(contractCostsApi.details).mockResolvedValue({ ...detail(analyzed).contract, end_date: '2027-06-30', supplier: 'Vastgoed BV' })
+    await mount()
+    expect(text()).toContain('Vaste kosten aanzetten en wijzigen kan met een abonnement')
+    expect(text()).toContain('De contracteinddatum gebruikt de app alleen voor de waarschuwing dat het contract afloopt.')
+
+    await click(button('Einddatum of leverancier wijzigen'))
+    const set = async (name: string, value: string) => {
+      const el = container.querySelector<HTMLInputElement>(`[name="${name}"]`)!
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value)
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+    await set('end_date', '2027-06-30')
+    await set('supplier', 'Vastgoed BV')
+    await click(button('Opslaan'))
+    expect(contractCostsApi.details).toHaveBeenCalledWith(12, { end_date: '2027-06-30', supplier: 'Vastgoed BV' }, expect.any(AbortSignal))
+    expect(text()).toContain('De contractgegevens zijn opgeslagen.')
+    expect(text()).toContain('30 juni 2027')
+    expect(text()).toContain('Vastgoed BV')
+    // Het blok vaste kosten laadt opnieuw (leverancier).
+    expect(contractCostsApi.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('/details: veldfout bij de leverancier', async () => {
+    api.detail.mockResolvedValue(detail(analyzed))
+    vi.mocked(contractCostsApi.details).mockRejectedValue(
+      new ApiError(400, 'hw_contract_costs_invalid', 'Dit contract telt mee als vaste kosten; de leverancier is dan verplicht.', { fields: { supplier: 'Dit contract telt mee als vaste kosten; de leverancier is dan verplicht.' } }),
+    )
+    await mount()
+    await click(button('Einddatum of leverancier wijzigen'))
+    await click(button('Opslaan'))
+    expect(container.querySelector('[name="supplier"]')!.closest('.field')!.textContent).toContain('de leverancier is dan verplicht')
+  })
+
+  it('verwijderen meldt dat bestaande kostenposten blijven staan en meetellen', async () => {
+    api.detail.mockResolvedValue(detail(analyzed))
+    await mount()
+    await click(button('Verwijderen'))
+    expect(container.querySelector('[role="alertdialog"]')?.textContent).toContain('Kostenposten die al uit dit contract zijn gemaakt, blijven staan en blijven meetellen.')
   })
 })

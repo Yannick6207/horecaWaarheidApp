@@ -66,7 +66,7 @@ function overview(extra: Partial<CostsOverview> = {}): CostsOverview {
 }
 
 function saved(target: CostItem, extra: Record<string, unknown> = {}): CostSaved {
-  return { item: { ...target, status: 'confirmed', counts: true, ...extra } as CostItem, week: week({ [target.category]: { week_cents: 90000 } }) }
+  return { item: { ...target, status: 'confirmed', counts: true, ...extra } as CostItem, week: week({ [target.category]: { week_cents: 90000 } }), warnings: [] }
 }
 
 let container: HTMLDivElement
@@ -81,13 +81,13 @@ async function flush() {
   })
 }
 
-async function mount() {
+async function mount(path = '/kosten') {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
   await act(async () => {
     root.render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <CostsPage />
       </MemoryRouter>,
     )
@@ -527,7 +527,7 @@ describe('CostsPage: formulier', () => {
 
   it('wijzigen vult het formulier met de post en stuurt naar POST /costs/{id}', async () => {
     api.list.mockResolvedValue(overview({ items: [item(1, { net_cents: 123456, vat_cents: 25926, gross_cents: 149382, document_number: 'F-1' })] }))
-    api.update.mockResolvedValueOnce({ item: item(1), week: week() })
+    api.update.mockResolvedValueOnce({ item: item(1), week: week(), warnings: [] })
     await mount()
     await click(button('Wijzigen'))
 
@@ -540,5 +540,67 @@ describe('CostsPage: formulier', () => {
 
     expect(api.update).toHaveBeenCalledWith(1, expect.objectContaining({ net_cents: 123456, vat_cents: 25926, description: 'Wekelijkse levering' }), expect.any(AbortSignal))
     expect(text()).toContain('is gewijzigd')
+  })
+})
+
+describe('CostsPage: vaste kosten uit contracten', () => {
+  it('"Contract · naam" met link, "Contract (verwijderd)" en "Automatisch bevestigd"', async () => {
+    api.list.mockResolvedValue(
+      overview({
+        items: [
+          item(1, { source: 'contract', status: 'confirmed', counts: true, review_flags: { auto_confirmed: true }, contract: { id: 12, name: 'Huur pand' } }),
+          item(2, { source: 'contract', status: 'confirmed', counts: true, review_flags: [], contract: { id: 13, name: null } }),
+        ],
+      }),
+    )
+    await mount()
+    const rows = container.querySelectorAll('.cost-item')
+    expect(rows[0].textContent).toContain('Contract · Huur pand')
+    expect(rows[0].querySelector('a[href="/contracten/12"]')?.textContent).toBe('Huur pand')
+    expect(rows[0].textContent).toContain('Automatisch bevestigd')
+    expect(rows[1].textContent).toContain('Contract (verwijderd)')
+    expect(rows[1].querySelector('a[href="/contracten/13"]')).toBeNull()
+    // review_flags=[] : geen vlaggen.
+    expect(rows[1].textContent).not.toContain('Automatisch bevestigd')
+  })
+
+  it('niet-blokkerende waarschuwingen bij pending posten: cost_overlap en contract_overlap', async () => {
+    api.list.mockResolvedValue(
+      overview({
+        items: [
+          item(1, { source: 'contract', review_flags: { cost_overlap: true }, contract: { id: 12, name: 'Huur pand' } }),
+          item(2, { review_flags: { contract_overlap: [12] } }),
+        ],
+      }),
+    )
+    await mount()
+    const rows = container.querySelectorAll('.cost-item')
+    expect(rows[0].textContent).toContain('Er staat al een losse kostenpost van deze leverancier in deze week.')
+    expect(rows[1].textContent).toContain('Deze kosten tellen mogelijk al mee via een contract')
+    expect(rows[1].querySelector('.alert a[href="/contracten/12"]')).not.toBeNull()
+    // Niet blokkerend: bevestigen kan gewoon.
+    expect(findButton('Bevestigen', rows[1])).toBeTruthy()
+  })
+
+  it('waarschuwing direct na invoeren (warnings van POST /costs)', async () => {
+    api.create.mockResolvedValueOnce({
+      ...saved(item(5)),
+      item: item(5, { supplier: 'Vastgoed BV' }),
+      warnings: [{ code: 'contract_overlap', contract_id: 12, contract_name: 'Huur pand', message: 'Deze kosten tellen mogelijk al mee via het contract Huur pand.' }],
+    })
+    await mount()
+    await click(button('Kost toevoegen'))
+    await type(field('category') as unknown as HTMLSelectElement, 'huurkosten')
+    await type(field('net'), '100')
+    await click(button('21%'))
+    await click(button('Toevoegen'))
+    const notice = container.querySelector('.alert-warning')!
+    expect(notice.textContent).toContain('Vastgoed BV staat bij Te bevestigen. Deze kosten tellen mogelijk al mee via het contract Huur pand.')
+    expect(notice.querySelector('a[href="/contracten/12"]')?.textContent).toBe('Contract Huur pand')
+  })
+
+  it('?week= en ?status= uit de link vanaf een contract', async () => {
+    await mount('/kosten?week=2026-W51&status=confirmed')
+    expect(api.list).toHaveBeenCalledWith({ status: 'confirmed', week_key: '2026-W51', page: 1 }, expect.any(AbortSignal))
   })
 })

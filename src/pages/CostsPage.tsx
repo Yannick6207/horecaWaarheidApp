@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import {
   costsApi,
   MAX_BULK_CONFIRM,
@@ -10,6 +11,7 @@ import {
   type CostSaved,
   type CostsOverview,
   type CostStatus,
+  COST_STATUSES,
 } from '../api/costs'
 import { isApiError } from '../api/http'
 import { useAuth } from '../auth/authContext'
@@ -18,13 +20,14 @@ import { FullPageSpinner } from '../components/FullPageSpinner'
 import { Pagination } from '../components/Pagination'
 import { UpgradeLink } from '../components/UpgradeLink'
 import { CATEGORY_LABELS, costTitle, isoWeekKey, mondayOfWeek, sourceLabel, STATUS_TABS, weekLabel } from '../lib/costs'
+import { COST_OVERLAP_TEXT } from '../lib/contractCosts'
 import { confirmCost, confirmCostsInBulk, STALE_CODES, type BulkGroup, type BulkSummary } from '../lib/costsConfirm'
 import { notifyFinancialChanged, setCostsPendingCount } from '../lib/costsStore'
 import { formatCents, formatDay } from '../lib/format'
 import { MOBILE_NOTICES, purchaseErrorText, purchaseNoticeText } from '../native/purchaseLinks'
 
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: CostsOverview }
-type Notice = { tone: 'success' | 'error' | 'warning' | 'info'; text: string; upgrade?: boolean }
+type Notice = { tone: 'success' | 'error' | 'warning' | 'info'; text: string; upgrade?: boolean; links?: Array<{ to: string; label: string }> }
 type Action = 'confirm' | 'reject' | 'reopen' | 'delete'
 
 type Dialog =
@@ -45,9 +48,11 @@ const READ_ONLY_TEXT = 'Kosten toevoegen, bevestigen en weigeren kan met een abo
  */
 export function CostsPage() {
   const { user } = useAuth()
-  const [status, setStatus] = useState<CostStatus>('pending')
+  // ?week=2026-W53&status=confirmed: bijv. vanuit een contract naar één week.
+  const [searchParams] = useSearchParams()
+  const [status, setStatus] = useState<CostStatus>(() => initialStatus(searchParams.get('status')))
   const [page, setPage] = useState(1)
-  const [weekKey, setWeekKey] = useState('')
+  const [weekKey, setWeekKey] = useState(() => initialWeek(searchParams.get('week')))
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [refreshing, setRefreshing] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
@@ -341,6 +346,11 @@ export function CostsPage() {
       {notice && (
         <div className={`alert alert-${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
           <p>{notice.text}</p>
+          {notice.links?.map((link) => (
+            <Link key={link.to} to={link.to}>
+              {link.label}
+            </Link>
+          ))}
           {notice.upgrade && <UpgradeLink />}
         </div>
       )}
@@ -353,10 +363,18 @@ export function CostsPage() {
             today={data.today}
             onSaved={(saved) => {
               setForm(null)
-              setNotice({
-                tone: 'success',
-                text: form.kind === 'edit' ? `${costTitle(saved.item)} is gewijzigd.` : `${costTitle(saved.item)} staat bij Te bevestigen.`,
-              })
+              const text = form.kind === 'edit' ? `${costTitle(saved.item)} is gewijzigd.` : `${costTitle(saved.item)} staat bij Te bevestigen.`
+              // Niet-blokkerend: bijv. dezelfde leverancier en kostensoort als een actief contract.
+              const warnings = saved.warnings.filter((warning) => warning.message)
+              setNotice(
+                warnings.length > 0
+                  ? {
+                      tone: 'warning',
+                      text: `${text} ${warnings.map((warning) => warning.message).join(' ')}`,
+                      links: warnings.filter((w) => w.contract_id > 0).map((w) => ({ to: `/contracten/${w.contract_id}`, label: `Contract ${w.contract_name || 'bekijken'}` })),
+                    }
+                  : { tone: 'success', text },
+              )
               changed()
             }}
             onUncertain={changed}
@@ -463,6 +481,31 @@ export function CostsPage() {
   )
 }
 
+function initialStatus(value: string | null): CostStatus {
+  return (COST_STATUSES as readonly string[]).includes(value ?? '') ? (value as CostStatus) : 'pending'
+}
+
+function initialWeek(value: string | null): string {
+  return value && /^\d{4}-W\d{2}$/.test(value) ? value : ''
+}
+
+/** Herkomst: bij een contractpost de naam met een link, of "Contract (verwijderd)". */
+function SourceText({ item }: { item: CostItem }) {
+  if (item.source === 'contract') {
+    if (item.contract && item.contract.name) {
+      return (
+        <>
+          {' · '}Contract ·{' '}
+          <Link to={`/contracten/${item.contract.id}`}>{item.contract.name}</Link>
+        </>
+      )
+    }
+    return <>{' · Contract (verwijderd)'}</>
+  }
+  const source = sourceLabel(item.source)
+  return source ? <>{` · ${source}`}</> : null
+}
+
 function EmptyList({ status, week, canWrite }: { status: CostStatus; week: string; canWrite: boolean }) {
   const where = week ? ` in ${weekLabel(week)}` : ''
   const text =
@@ -504,7 +547,6 @@ function CostRow({
   onDelete: () => void
 }) {
   const title = costTitle(item)
-  const source = sourceLabel(item.source)
   const subtitle = item.supplier.trim() && item.description.trim() ? item.description : ''
 
   return (
@@ -522,8 +564,9 @@ function CostRow({
               {weekLabel(item.week_key)}
             </button>
             {item.document_number && ` · ${item.document_number}`}
-            {source && ` · ${source}`}
+            <SourceText item={item} />
           </small>
+          {item.status === 'confirmed' && item.auto_confirmed && <span className="badge tone-green cost-auto">Automatisch bevestigd</span>}
         </div>
         <div className="cost-amounts">
           <strong>{formatCents(item.gross_cents)}</strong>
@@ -533,6 +576,18 @@ function CostRow({
 
       {item.status === 'pending' && item.possible_duplicate && (
         <p className="alert alert-warning small">Deze post lijkt op een post die al bestaat. Controleer of hij niet dubbel is voordat je bevestigt.</p>
+      )}
+      {item.status === 'pending' && item.cost_overlap && <p className="alert alert-warning small">{COST_OVERLAP_TEXT} Controleer of die niet dezelfde kosten zijn voordat je bevestigt.</p>}
+      {item.status === 'pending' && item.contract_overlap.length > 0 && (
+        <p className="alert alert-warning small">
+          Deze kosten tellen mogelijk al mee via {item.contract_overlap.length === 1 ? 'een contract' : 'contracten'} met dezelfde leverancier en kostensoort.{' '}
+          {item.contract_overlap.map((id, index) => (
+            <span key={id}>
+              {index > 0 && ' · '}
+              <Link to={`/contracten/${id}`}>Bekijk contract</Link>
+            </span>
+          ))}
+        </p>
       )}
       {item.status === 'confirmed' && item.counts === false && <p className="muted small">Telt niet mee, handmatig weekbedrag is leidend</p>}
 

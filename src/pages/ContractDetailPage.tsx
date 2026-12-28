@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { contractsApi, type ContractDetail } from '../api/contracts'
 import { isApiError } from '../api/http'
@@ -9,6 +9,8 @@ import type { ContractsLocationState } from './ContractsPage'
 import { UpgradeLink } from '../components/UpgradeLink'
 import { CONTRACT_LIMIT_HINT, purchaseErrorText, withPlanHint } from '../native/purchaseLinks'
 import { BackLink } from '../components/BackLink'
+import { ContractCostsSection } from '../components/ContractCosts'
+import { ContractDetailsCard } from '../components/ContractDetailsCard'
 
 /** Zo vaak de status opvragen zolang de analyse loopt, net als de website. */
 export const STATUS_POLL_MS = 2500
@@ -30,6 +32,14 @@ export function ContractDetailPage() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState<'reanalyse' | 'delete' | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  /** Laadt het blok vaste kosten opnieuw, bijv. na een nieuwe leverancier. */
+  const [costsReloadKey, setCostsReloadKey] = useState(0)
+  /** Na een wijziging aan de vaste kosten: het contract stil opnieuw laden (einddatum, status). */
+  const reloadContract = useCallback(() => setReloadKey((k) => k + 1), [])
+  const reloadAll = useCallback(() => {
+    setReloadKey((k) => k + 1)
+    setCostsReloadKey((k) => k + 1)
+  }, [])
 
   useEffect(() => {
     if (!Number.isInteger(id) || id <= 0) {
@@ -172,7 +182,17 @@ export function ContractDetailPage() {
           busy={busy}
           onReanalyse={() => void reanalyse()}
           onDelete={() => setConfirmDelete(true)}
-        />
+        >
+          <ContractDetailsCard
+            contract={load.detail.contract}
+            onUncertain={reloadAll}
+            onSaved={(contract) => {
+              setLoad((prev) => (prev.kind === 'ready' ? { kind: 'ready', detail: { ...prev.detail, contract: { ...prev.detail.contract, ...contract } } } : prev))
+              setCostsReloadKey((k) => k + 1)
+            }}
+          />
+          <ContractCostsSection contractId={load.detail.contract.id} reloadKey={costsReloadKey} onChanged={reloadContract} />
+        </Contract>
       )}
 
       {confirmDelete && load.kind === 'ready' && (
@@ -193,12 +213,15 @@ function Contract({
   busy,
   onReanalyse,
   onDelete,
+  children,
 }: {
   detail: ContractDetail
   notice: Notice | null
   busy: 'reanalyse' | 'delete' | null
   onReanalyse: () => void
   onDelete: () => void
+  /** Contractgegevens en vaste kosten, tussen de kaart en de analyse. */
+  children?: ReactNode
 }) {
   const { contract, analysis } = detail
   const processing = analysis.status === 'processing'
@@ -260,6 +283,8 @@ function Contract({
         )}
       </section>
 
+      {children}
+
       <ContractAnalysisView analysis={analysis} />
     </>
   )
@@ -293,6 +318,7 @@ function ConfirmDeleteDialog({
         <p id="delete-text">
           Weet je zeker dat je <strong>{name}</strong> wilt verwijderen? Het contract en de analyse verdwijnen uit je overzicht.
         </p>
+        <p>Kostenposten die al uit dit contract zijn gemaakt, blijven staan en blijven meetellen. Wil je ze niet meer meetellen, weiger ze dan in Kosten.</p>
         <div className="stack">
           <button className="button button-danger" type="button" disabled={busy} onClick={onConfirm}>
             {busy ? 'Verwijderen…' : 'Ja, verwijderen'}

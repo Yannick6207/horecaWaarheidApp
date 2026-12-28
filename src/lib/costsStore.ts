@@ -73,6 +73,16 @@ export function notifyFinancialChanged(): void {
   window.dispatchEvent(new Event(FINANCIAL_CHANGED))
 }
 
+/**
+ * Na een wijziging buiten het scherm Kosten (bijv. vaste kosten uit een
+ * contract): het aantal te bevestigen posten opnieuw ophalen en dashboard,
+ * rapporten, invoer, adviezen en Kosten laten herladen.
+ */
+export function costsChangedElsewhere(userId: number | null | undefined): void {
+  if (userId != null) void refreshCostsPendingCount(userId)
+  notifyFinancialChanged()
+}
+
 /** Voor een scherm met een reloadKey: laadt opnieuw na notifyFinancialChanged(). setReloadKey is stabiel. */
 export function useReloadOnFinancialChange(setReloadKey: Dispatch<SetStateAction<number>>): void {
   useEffect(() => {

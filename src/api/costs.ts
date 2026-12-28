@@ -46,7 +46,15 @@ export interface CostItem {
   gross_cents: number
   /** Alleen bij pending zinvol: er is een post die er sterk op lijkt. */
   possible_duplicate: boolean
-  /** Alleen bij confirmed: telt mee in het weekbedrag (false = handmatig weekbedrag is leidend). */
+  /** Automatisch bevestigd vanuit een contract (vlag auto_confirmed). */
+  auto_confirmed: boolean
+  /** Contractpost: in dezelfde week staat al een losse post van deze leverancier (vlag cost_overlap). */
+  cost_overlap: boolean
+  /** Handmatige post: ID's van actieve contracten met dezelfde leverancier en kostensoort (vlag contract_overlap). */
+  contract_overlap: number[]
+  /** Bij bron contract: het contract; name null als het contract verwijderd is. */
+  contract: { id: number; name: string | null } | null
+  /** Alleen bij confirmed: telt mee in het weekbedrag (false = handmatig weekbedrag is leidend). null = onbekend (bijv. onder /contracts/{id}/costs). */
   counts: boolean | null
   can_edit: boolean
   can_delete: boolean
@@ -103,9 +111,18 @@ export interface CostInput {
   description: string
 }
 
+/** Niet-blokkerende waarschuwing bij opslaan (bijv. contract_overlap). */
+export interface CostWarning {
+  code: string
+  contract_id: number
+  contract_name: string
+  message: string
+}
+
 export interface CostSaved {
   item: CostItem
   week: CostWeek
+  warnings: CostWarning[]
 }
 
 export interface ConfirmOptions {
@@ -176,8 +193,18 @@ function status(value: unknown): CostStatus {
   return value === 'confirmed' || value === 'rejected' ? value : 'pending'
 }
 
+/** {id, name} van het contract achter een contractpost, of null. */
+function itemContract(raw: unknown): CostItem['contract'] {
+  const value = record(raw)
+  const id = num(value.id)
+  return id > 0 ? { id, name: typeof value.name === 'string' && value.name ? value.name : null } : null
+}
+
+const truthy = (value: unknown): boolean => value === true || value === 1 || value === '1'
+
 export function costItem(raw: unknown): CostItem {
   const item = record(raw)
+  // review_flags is een lege lijst [] zonder vlaggen en anders een object; record() maakt van [] een leeg object.
   const flags = record(item.review_flags)
   return {
     id: num(item.id),
@@ -192,7 +219,11 @@ export function costItem(raw: unknown): CostItem {
     net_cents: num(item.net_cents),
     vat_cents: num(item.vat_cents),
     gross_cents: num(item.gross_cents),
-    possible_duplicate: flags.possible_duplicate === true || flags.possible_duplicate === 1 || flags.possible_duplicate === '1',
+    possible_duplicate: truthy(flags.possible_duplicate),
+    auto_confirmed: truthy(flags.auto_confirmed),
+    cost_overlap: truthy(flags.cost_overlap),
+    contract_overlap: list(flags.contract_overlap).map(num).filter((id) => id > 0),
+    contract: item.contract ? itemContract(item.contract) : null,
     counts: typeof item.counts === 'boolean' ? item.counts : null,
     can_edit: item.can_edit === true,
     can_delete: item.can_delete === true,
@@ -298,9 +329,14 @@ function inputBody(input: Partial<CostInput>): Record<string, string | number> {
   return body
 }
 
+function warning(raw: unknown): CostWarning {
+  const value = record(raw)
+  return { code: str(value.code), contract_id: num(value.contract_id), contract_name: str(value.contract_name), message: str(value.message) }
+}
+
 function saved(raw: unknown): CostSaved {
   const value = record(raw)
-  return { item: costItem(value.item), week: costWeek(value.week) }
+  return { item: costItem(value.item), week: costWeek(value.week), warnings: list(value.warnings).map(warning).filter((w) => w.code !== '') }
 }
 
 export const costsApi = {

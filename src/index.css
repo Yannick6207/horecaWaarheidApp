@@ -1887,3 +1887,53 @@ a.button {
   max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-y: auto;
 }
+
+/* ---------- Vaste kosten uit contracten ---------- */
+
+.contract-costs h3 {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.contract-costs-week-sub {
+  display: block;
+  font-weight: 400;
+}
+
+.contract-costs-amounts,
+.contract-costs-items {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.contract-costs-amount,
+.contract-costs-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+
+.contract-costs-item .alert {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.contract-running .form {
+  margin-top: 0.5rem;
+}
+
+.after-end-item small {
+  display: block;
+}
+
+.cost-auto {
+  justify-self: start;
+  align-self: flex-start;
+}
+
+.contract-row-costs {
+  color: var(--text);
+}

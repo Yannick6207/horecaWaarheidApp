@@ -6,6 +6,7 @@ import { FullPageSpinner } from '../components/FullPageSpinner'
 import { analysisStatusLabel, endDateLabel, expiryText, riskLabel, riskTone, statusTone } from '../lib/contracts'
 import { UpgradeLink } from '../components/UpgradeLink'
 import { CONTRACT_LIMIT_HINT, withPlanHint } from '../native/purchaseLinks'
+import { formatCents } from '../lib/format'
 
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: ContractsList }
 
@@ -155,6 +156,8 @@ function Examples() {
 
 function ContractRow({ contract }: { contract: ContractSummary }) {
   const analysis = analysisStatusLabel(contract.analysis_status)
+  const costs = contract.costs
+  const weekly = costs?.enabled && costs.week_gross_cents !== null ? `${formatCents(costs.week_gross_cents)} per week` : ''
 
   return (
     <li>
@@ -165,8 +168,10 @@ function ContractRow({ contract }: { contract: ContractSummary }) {
             {contract.type} · {endDateLabel(contract)}
             {analysis ? ` · ${analysis}` : ''}
           </span>
+          {weekly && <span className="list-sub contract-row-costs">Vaste kosten: {weekly} incl. btw</span>}
         </span>
         <span className="contract-row-badges">
+          {costs?.needs_running_check && <span className="badge tone-orange">Loopt dit contract nog?</span>}
           <span className={`badge ${statusTone(contract)}`}>{contract.status}</span>
           <span className={`badge ${riskTone(contract.risk_key)}`}>Risico: {riskLabel(contract.risk_key)}</span>
         </span>

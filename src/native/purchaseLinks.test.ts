@@ -37,6 +37,7 @@ describe('limiet- en abonnementsmeldingen (open vraag 16d)', () => {
     expect(purchaseErrorText('hw_chat_subscription_required', 'Beschikbaar vanaf Basic', platform)).toBe(NOT_IN_PLAN)
     expect(purchaseErrorText('hw_chat_support_subscription_required', 'Beschikbaar vanaf Basic', platform)).toBe(NOT_IN_PLAN)
     expect(purchaseErrorText('hw_financial_feature_required', 'Beschikbaar vanaf Basic', platform)).toBe(NOT_IN_PLAN)
+    expect(purchaseErrorText('hw_contract_costs_feature_required', 'Upgrade je abonnement om financiële invoer te gebruiken.', platform)).toBe(NOT_IN_PLAN)
     expect(purchaseErrorText('hw_export_feature_required', 'Beschikbaar vanaf Plus', platform)).toBe(MOBILE_NOTICES.formatNotInPlan)
     expect(withPlanHint('Je hebt je analyselimiet voor deze maand al bereikt.', CONTRACT_LIMIT_HINT, platform)).toBe(
       'Je hebt je analyselimiet voor deze maand al bereikt. Met een groter abonnement kun je meer contracten analyseren.',
