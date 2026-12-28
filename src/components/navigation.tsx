@@ -12,6 +12,8 @@ export interface NavItem {
   narrowOnly?: boolean
   /** Ook actief op deze paden en de schermen eronder (bijv. Invoer op /kassa). */
   activeFor?: string[]
+  /** Toont een aantal naast het item (costs = te bevestigen kostenposten). */
+  count?: 'costs'
 }
 
 export interface MoreItem extends NavItem {
@@ -105,6 +107,12 @@ const icons = {
       <path d="m9 12 2 2 4-4M9 17h6" />
     </svg>
   ),
+  costs: (
+    <svg {...iconProps}>
+      <path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z" />
+      <path d="M9 8h6M9 12h6M9 16h3" />
+    </svg>
+  ),
   more: (
     <svg {...iconProps}>
       <circle cx="5" cy="12" r="1.5" />
@@ -122,7 +130,10 @@ const icons = {
 export const POS_PATH = '/kassa'
 
 /** De schermen onder "Meer" op de telefoon (vanaf 900px in de zijbalk). Nieuwe functies komen hier bij. */
+export const COSTS_PATH = '/kosten'
+
 export const MORE_ITEMS: MoreItem[] = [
+  { to: COSTS_PATH, label: 'Kosten', icon: icons.costs, wideOnly: true, count: 'costs', description: 'Losse kosten bevestigen, wijzigen of weigeren' },
   { to: '/adviezen', label: 'Adviezen', icon: icons.advice, wideOnly: true, description: 'Adviezen op basis van je cijfers' },
   { to: '/rapporten', label: 'Rapporten', icon: icons.reports, wideOnly: true, description: 'Trends, grafiek en exporteren' },
   { to: '/profiel', label: 'Bedrijfsprofiel', icon: icons.profile, wideOnly: true, description: 'Bedrijfsgegevens en KPI-richtlijnen' },
@@ -158,7 +169,8 @@ export function navItemsFor(permissions: UserPermissions): NavItem[] {
     { to: '/contracten', label: 'Contracten', icon: icons.contracts },
     ...moreItemsFor(permissions),
     permissions.support ? SUPPORT_ITEM : CHAT_ITEM,
-    { to: MORE_PATH, label: 'Meer', icon: icons.more, narrowOnly: true },
+    // Op de telefoon staat het aantal te bevestigen kosten op "Meer", want Kosten zit daaronder.
+    { to: MORE_PATH, label: 'Meer', icon: icons.more, narrowOnly: true, count: 'costs' },
   ]
 }
 

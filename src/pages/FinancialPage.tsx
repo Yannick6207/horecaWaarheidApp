@@ -24,6 +24,7 @@ import { FullPageSpinner } from '../components/FullPageSpinner'
 import { formatDay, formatEuro, formatPercent } from '../lib/format'
 import { UpgradeLink } from '../components/UpgradeLink'
 import { purchaseErrorText } from '../native/purchaseLinks'
+import { useReloadOnFinancialChange } from '../lib/costsStore'
 
 /** Zo lang na de laatste toetsaanslag rekent de server de invoer door. */
 export const PREVIEW_DEBOUNCE_MS = 400
@@ -74,6 +75,8 @@ export function FinancialPage() {
   const posAvailable = usePosAvailable(user?.id)
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
+  // Kostenposten gewijzigd: opnieuw laden.
+  useReloadOnFinancialChange(setReloadKey)
   const [mode, setMode] = useState<FinancialMode>('daily')
   const [date, setDate] = useState('')
   const [amounts, setAmounts] = useState<Amounts>({})

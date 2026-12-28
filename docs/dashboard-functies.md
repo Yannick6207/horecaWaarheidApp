@@ -63,6 +63,7 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 | 23 | Account verwijderen | `admin_post_hw_delete_account` + nonce | **Ja**: `/account/delete-preview`, `/account/delete` |
 | 24 | Login, 2FA, uitloggen, registreren | formulier-post | **Ja**: `/auth/*`, `/me` |
 | 25 | Kassakoppeling (omzet uit de kassa) | nieuw, geen websitescherm | **Ja** (plugin 364b2f9, branch `feature/pos-basis`): `/pos/providers`, `/pos/connections(/{id}(/delete\|/test\|/import\|/revenue))`; schermen `/kassa` en `/kassa/:id` |
+| 26 | Kostenposten met "Te bevestigen" | nieuw, geen websitescherm | **Ja** (plugin ccb39d8, branch `feature/costs-basis`): `/costs`, `/costs/{id}(/confirm\|/reject\|/reopen\|/delete)`, `/costs/confirm`; scherm `/kosten` (app-branch `feature/costs-screen`) |
 | — | Rol en rechten | — | **Ja** (stap 13): `role` en `permissions` in `/me` en in de loginrespons |
 | — | Supportpaneel `/support/*` | REST, alleen beheerders en medewerkers | **Ja** (stap 14): Bearer op de bestaande routes; schermen `/support`, `/support/tickets/:id`, `/support/klanten/:id` |
 | — | Backoffice/notities | `admin_post_*`, alleen `manage_options` | **Ja** (stap 15, plugin 838944b): `GET /backoffice`, `POST /backoffice/tasks(/{id}(/status\|/delete))`, `POST /backoffice/notes(/{id}(/delete))`; scherm `/notities` |
@@ -398,6 +399,16 @@ De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **M
   - De inloggegevens gaan alleen naar de server en komen nooit terug.
 - **Nog niet:** een echte kassa (er is alleen de testkassa met inloggen `test_oauth`, alleen op dev/lokaal met `HW_POS_ENABLE_TEST_PROVIDER`). **Besluit (23-12-2026):** bij koppelen staat alleen nog de testkassa met inloggen; de testkassa met API-sleutel (`test`) komt er alleen bij met `HW_POS_ENABLE_TEST_KEY_PROVIDER` (plugin cefb559). De app heeft daar niets voor nodig: hij toont wat `GET /pos/providers` geeft. Bestaande `test`-koppelingen blijven zichtbaar en te verwijderen, maar met "kassa niet beschikbaar". Zonder kassa toont `/kassa` "Er zijn op dit moment nog geen kassa's beschikbaar om te koppelen."
 - **Nog te testen op toestellen** (Android, iOS, Windows): zie TESTCHECKLIST.md, test 24.
+
+## 26. Kostenposten
+
+- **Website:** nog geen scherm. **API** (plugin `includes/api/api-routes-costs.php`, README "Kostenposten"): hele centen, alleen bevestigde posten tellen mee in de weekpost.
+- **App:** `/kosten` (`src/pages/CostsPage.tsx`, onderdelen in `src/components/CostParts.tsx`), onder Meer en in de zijbalk, met het aantal te bevestigen posten (ook op "Meer" in de onderbalk; `src/lib/costsStore.ts`).
+  - Tabs Te bevestigen (met `pending_count`), Bevestigd en Geweigerd, 50 per pagina. Per post leverancier of omschrijving, kostensoort, datum, week (klik = weekfilter), excl. en incl. btw. Week kiezen via een datum (ISO-week); dan per kostensoort het weekbedrag. Met de posten leidend en `base_cents` niet 0: "Handmatig deel" (positief) of "Handmatige correctie" (negatief) plus de som van de posten. Met het handmatige bedrag leidend: "Handmatig weekbedrag is leidend" en de som van de posten die niet meetellen (geen handmatig deel, want dat telt dan niet).
+  - Formulier: bedragen als tekst naar hele centen zonder floats (`src/lib/money.ts`; `1.234` zonder komma wordt geweigerd: 1234 of 1,234?). Knoppen 0/9/21% vullen de btw (rekent mee met het bedrag tot je de btw zelf aanpast). Datum standaard en hoogstens `today`. Geen antwoord op POST /costs (time-out 30 s, netwerk, 502-504): niet opnieuw versturen, de lijst verversen en de gebruiker laten controleren.
+  - Bevestigen (`src/lib/costsConfirm.ts`): herkenning op code. Dubbel → "Toch bevestigen" (`allow_duplicate=1`); handmatig weekbedrag → "Toevoegen, wordt €…" / "Vervangen, wordt €…"; de laatste poging stuurt beide mee. `hw_costs_busy` → opnieuw proberen met dezelfde keuzes; `invalid_state` / `not_found` → melding en verversen. Groep (max. 100 per verzoek): eerst per dubbele post een keuze, opnieuw versturen met `allow_duplicate_ids`, dan per week en kostensoort één keer add/replace met de bedragen uit het nieuwste antwoord, tot slot een samenvatting.
+  - `can_write=false`: alleen lezen met de upgrade-melding (op iOS/Android de vaste melding, zonder knop). Na elke wijziging laden dashboard, rapporten, adviezen en invoer opnieuw (`notifyFinancialChanged`).
+- **Nog niet:** scanknop (bonnen), andere bronnen dan handmatig.
 
 ---
 

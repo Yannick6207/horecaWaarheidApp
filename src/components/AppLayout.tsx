@@ -3,7 +3,9 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/authContext'
 import logo from '../assets/logo.png'
 import { permissionsOf } from '../auth/permissions'
+import { useCostsPendingCount } from '../lib/costsStore'
 import { isMorePath, MORE_PATH, navItemsFor, type NavItem } from './navigation'
+import { NavCount } from './NavCount'
 
 const itemClass = (item: NavItem) => (item.wideOnly ? 'nav-item-wide' : item.narrowOnly ? 'nav-item-narrow' : undefined)
 
@@ -35,6 +37,7 @@ export function AppLayout() {
   // Op de telefoon staat "Meer" ook aan bij de schermen die eronder vallen.
   const moreActive = isMorePath(pathname)
   const navItems = navItemsFor(permissionsOf(user))
+  const costsPending = useCostsPendingCount(user?.id)
 
   return (
     <div className="layout">
@@ -56,6 +59,7 @@ export function AppLayout() {
               <>
                 {item.icon}
                 <span>{item.label}</span>
+                {item.count === 'costs' && <NavCount count={costsPending} label="te bevestigen" />}
               </>
             )
             return (

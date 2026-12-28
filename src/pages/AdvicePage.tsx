@@ -4,6 +4,7 @@ import { ADVICE_PERIODS, adviceApi, type AdviceOverview, type AdvicePeriod } fro
 import { isApiError } from '../api/http'
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import { formatEuro, formatPercent } from '../lib/format'
+import { useReloadOnFinancialChange } from '../lib/costsStore'
 
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: AdviceOverview }
 
@@ -18,6 +19,8 @@ export function AdvicePage() {
   const [period, setPeriod] = useState<AdvicePeriod>('latest')
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
+  // Kostenposten gewijzigd: opnieuw laden.
+  useReloadOnFinancialChange(setReloadKey)
 
   useEffect(() => {
     const controller = new AbortController()

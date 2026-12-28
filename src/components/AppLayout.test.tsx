@@ -6,11 +6,15 @@ import { MorePage } from '../pages/MorePage'
 import { AppLayout } from './AppLayout'
 import { isMorePath, MORE_ITEMS } from './navigation'
 import { resetPosAvailability } from './usePosAvailable'
+import { resetCostsStore, setCostsPendingCount } from '../lib/costsStore'
 
 const auth = vi.hoisted(() => ({ user: null as unknown }))
 const pos = vi.hoisted(() => ({ providers: vi.fn() }))
 
+const costs = vi.hoisted(() => ({ list: vi.fn() }))
+
 vi.mock('../api/pos', () => ({ posApi: { providers: pos.providers } }))
+vi.mock('../api/costs', () => ({ costsApi: { list: costs.list } }))
 
 const TEST_PROVIDER = { id: 'test', label: 'Testkassa', fields: [] }
 
@@ -47,6 +51,9 @@ const navItem = (label: string) => Array.from(container.querySelectorAll('.layou
 
 beforeEach(() => {
   resetPosAvailability()
+  resetCostsStore()
+  costs.list.mockReset()
+  costs.list.mockResolvedValue({ pending_count: 0 })
   pos.providers.mockReset()
   pos.providers.mockResolvedValue({ can_use: true, providers: [TEST_PROVIDER] })
 })
@@ -70,7 +77,7 @@ describe('navigatie', () => {
     const narrow = items.filter((li) => !li.classList.contains('nav-item-wide')).map((li) => li.textContent)
     const wide = items.filter((li) => !li.classList.contains('nav-item-narrow')).map((li) => li.textContent)
     expect(narrow).toEqual(['Dashboard', 'Invoer', 'Contracten', 'Assistent', 'Meer'])
-    expect(wide).toEqual(['Dashboard', 'Invoer', 'Contracten', 'Adviezen', 'Rapporten', 'Bedrijfsprofiel', 'Instellingen', 'Abonnement', 'Assistent'])
+    expect(wide).toEqual(['Dashboard', 'Invoer', 'Contracten', 'Kosten', 'Adviezen', 'Rapporten', 'Bedrijfsprofiel', 'Instellingen', 'Abonnement', 'Assistent'])
   })
 
   it('"Meer" staat aan op de schermen eronder, niet op het dashboard', async () => {
@@ -87,13 +94,33 @@ describe('navigatie', () => {
     expect(isMorePath('/instellingenx')).toBe(false)
   })
 
-  it('het scherm Meer linkt naar adviezen, rapporten, profiel, instellingen en abonnement', async () => {
+  it('het scherm Meer linkt naar kosten, adviezen, rapporten, profiel, instellingen en abonnement', async () => {
     await mount('/meer')
 
     const links = Array.from(container.querySelectorAll('.more-list a'))
     expect(links.map((a) => a.getAttribute('href'))).toEqual(MORE_ITEMS.map((item) => item.to))
-    expect(links.map((a) => a.querySelector('strong')?.textContent)).toEqual(['Adviezen', 'Rapporten', 'Bedrijfsprofiel', 'Instellingen', 'Abonnement'])
+    expect(links.map((a) => a.querySelector('strong')?.textContent)).toEqual(['Kosten', 'Adviezen', 'Rapporten', 'Bedrijfsprofiel', 'Instellingen', 'Abonnement'])
     expect(navItem('Meer').querySelector('a')?.classList.contains('active')).toBe(true)
+  })
+
+  it('Kosten toont het aantal te bevestigen posten in de zijbalk, op "Meer" en op het scherm Meer', async () => {
+    costs.list.mockResolvedValue({ pending_count: 3 })
+    await mount('/meer')
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+    expect(costs.list).toHaveBeenCalledTimes(1) // één keer per gebruiker, ook al tonen twee plekken het aantal
+    expect(costs.list).toHaveBeenCalledWith({ status: 'pending' })
+    const kosten = Array.from(container.querySelectorAll('.layout-nav li')).find((li) => li.querySelector('a')?.getAttribute('href') === '/kosten')!
+    expect(kosten.querySelector('.nav-count')?.textContent).toBe('3 (3 te bevestigen)')
+    const meer = Array.from(container.querySelectorAll('.layout-nav li')).find((li) => li.querySelector('a')?.getAttribute('href') === '/meer')!
+    expect(meer.querySelector('.nav-count [aria-hidden]')?.textContent).toBe('3')
+    expect(container.querySelector('.more-list a[href="/kosten"] .nav-count')).not.toBeNull()
+
+    // Na een wijziging op het scherm Kosten volgt het aantal mee.
+    await act(async () => setCostsPendingCount((await import('../test/helpers')).me.id, 0))
+    expect(container.querySelector('.nav-count')).toBeNull()
   })
 
   it('medewerker: Support op de plek van de assistent, geen Notities', async () => {

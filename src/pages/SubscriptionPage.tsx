@@ -19,6 +19,7 @@ import { FullPageSpinner } from '../components/FullPageSpinner'
 import { canShowPurchaseOptions } from '../native/purchaseLinks'
 import { saveExport } from '../native/saveExport'
 import { getPlatform } from '../platform'
+import { Pagination } from '../components/Pagination'
 
 type Load<T> = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: T }
 
@@ -493,24 +494,6 @@ function FilterSelect({ name, label, allLabel, value, options, onChange }: { nam
         ))}
       </select>
     </label>
-  )
-}
-
-function Pagination({ label, page, totalPages, onPage }: { label: string; page: number; totalPages: number; onPage: (page: number) => void }) {
-  if (totalPages <= 1) return null
-
-  return (
-    <nav className="pagination" aria-label={label}>
-      <button className="button button-secondary" type="button" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-        Vorige
-      </button>
-      <span>
-        Pagina {page} van {totalPages}
-      </span>
-      <button className="button button-secondary" type="button" disabled={page >= totalPages} onClick={() => onPage(page + 1)}>
-        Volgende
-      </button>
-    </nav>
   )
 }
 

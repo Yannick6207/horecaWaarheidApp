@@ -6,6 +6,7 @@ import type { DashboardResponse, MeResponse, Subscription, Tone } from '../api/t
 import { useAuth } from '../auth/authContext'
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import { formatDate, formatEuro, formatPercent } from '../lib/format'
+import { useReloadOnFinancialChange } from '../lib/costsStore'
 
 type LoadState =
   | { kind: 'loading' }
@@ -39,6 +40,8 @@ export function DashboardPage() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [entryId, setEntryId] = useState<number | undefined>(undefined)
   const [reloadKey, setReloadKey] = useState(0)
+  // Kostenposten gewijzigd: opnieuw laden.
+  useReloadOnFinancialChange(setReloadKey)
 
   useEffect(() => {
     const controller = new AbortController()
