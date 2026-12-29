@@ -65,6 +65,7 @@ Doel: per functie van het ondernemersdashboard vastleggen wat het doet, waar het
 | 25 | Kassakoppeling (omzet uit de kassa) | nieuw, geen websitescherm | **Ja** (plugin 364b2f9, branch `feature/pos-basis`): `/pos/providers`, `/pos/connections(/{id}(/delete\|/test\|/import\|/revenue))`; schermen `/kassa` en `/kassa/:id` |
 | 26 | Kostenposten met "Te bevestigen" | nieuw, geen websitescherm | **Ja** (plugin ccb39d8, branch `feature/costs-basis`): `/costs`, `/costs/{id}(/confirm\|/reject\|/reopen\|/delete)`, `/costs/confirm`; scherm `/kosten` (app-branch `feature/costs-screen`) |
 | 27 | Vaste kosten uit contracten | nieuw, geen websitescherm | **Ja, alleen plugin** (branch `feature/contract-costs`): `/contracts/{id}/costs(/amounts\|/amounts/delete\|/running)`, `/contracts/{id}/details`; nog geen scherm |
+| 28 | Bonnen scannen | nieuw, geen websitescherm | **Ja** (plugin bf3d2de, branch `feature/receipt-scan`): `POST /costs/receipts`; scherm `/kosten/bon` |
 | — | Rol en rechten | — | **Ja** (stap 13): `role` en `permissions` in `/me` en in de loginrespons |
 | — | Supportpaneel `/support/*` | REST, alleen beheerders en medewerkers | **Ja** (stap 14): Bearer op de bestaande routes; schermen `/support`, `/support/tickets/:id`, `/support/klanten/:id` |
 | — | Backoffice/notities | `admin_post_*`, alleen `manage_options` | **Ja** (stap 15, plugin 838944b): `GET /backoffice`, `POST /backoffice/tasks(/{id}(/status\|/delete))`, `POST /backoffice/notes(/{id}(/delete))`; scherm `/notities` |
@@ -409,7 +410,7 @@ De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **M
   - Formulier: bedragen als tekst naar hele centen zonder floats (`src/lib/money.ts`; `1.234` zonder komma wordt geweigerd: 1234 of 1,234?). Knoppen 0/9/21% vullen de btw (rekent mee met het bedrag tot je de btw zelf aanpast). Datum standaard en hoogstens `today`. Geen antwoord op POST /costs (time-out 30 s, netwerk, 502-504): niet opnieuw versturen, de lijst verversen en de gebruiker laten controleren.
   - Bevestigen (`src/lib/costsConfirm.ts`): herkenning op code. Dubbel → "Toch bevestigen" (`allow_duplicate=1`); handmatig weekbedrag → "Toevoegen, wordt €…" / "Vervangen, wordt €…"; de laatste poging stuurt beide mee. `hw_costs_busy` → opnieuw proberen met dezelfde keuzes; `invalid_state` / `not_found` → melding en verversen. Groep (max. 100 per verzoek): eerst per dubbele post een keuze, opnieuw versturen met `allow_duplicate_ids`, dan per week en kostensoort één keer add/replace met de bedragen uit het nieuwste antwoord, tot slot een samenvatting.
   - `can_write=false`: alleen lezen met de upgrade-melding (op iOS/Android de vaste melding, zonder knop). Na elke wijziging laden dashboard, rapporten, adviezen en invoer opnieuw (`notifyFinancialChanged`).
-- **Nog niet:** scanknop (bonnen), andere bronnen dan handmatig.
+- **Nog niet:** de bronnen uren en e-factuur. Posten uit contracten staan in 27, bonnen in 28.
 
 ## 27. Vaste kosten uit contracten
 
@@ -433,6 +434,19 @@ De onderbalk heeft vijf knoppen: Dashboard, Invoer, Contracten, Assistent en **M
   - Nog niet op dev of toestellen getest.
 
 ---
+
+## 28. Bonnen scannen
+
+- **Website:** geen scherm. **API** (plugin bf3d2de, branch `feature/receipt-scan`; README "Kostenposten" → "Bonnen"): `POST /costs/receipts` met dezelfde velden als `POST /costs`, plus `receipt_hash` (sha256 hex van het originele bestand) en `vat_lines` (`[{rate, net_cents, vat_cents}]`, opgeteld gelijk aan `net_cents` en `vat_cents`; max. 10; een regel mag negatief zijn, het totaal niet). Bron `receipt`, `source_ref` `receipt:{hash}`. Hetzelfde bestand opnieuw: 200 `created:false` met de bestaande post, in welke status ook. 429 `hw_api_rate_limited` boven 30 per minuut. Bonnen mogen worden verwijderd. Kolom `vat_lines` in `hw_cost_items` (DB_VERSION 2).
+- **Besluiten (29-12-2026):** de foto wordt niet bewaard en gaat niet naar de server, alleen de hash. Btw-uitsplitsing in `vat_lines`. Een creditbon wordt herkend maar niet opgeslagen. In de browser geen tekstherkenning. Excl. = incl. − btw mag, gemarkeerd als "Berekend"; zonder btw blijft het btw-veld leeg. De leverancier is altijd "Onzeker". ML Kit-documentscanner op Android; macOS minimaal 10.15.
+- **App:** `/kosten/bon` (`src/pages/ReceiptScanPage.tsx`, apart geladen via `lazyPage`), knop "Bon scannen" op `/kosten` (alleen met `can_write`).
+  - Tekstherkenning op het toestel (`src/native/textRecognition.ts`): Android ML Kit, iOS Vision (eigen plugin `HwScanner`), Windows `Windows.Media.Ocr` en macOS Vision (Tauri-command `recognize_text`). Scanner (`src/native/documentScan.ts`): Android ML Kit Document Scanner (vraagt Google Play-services), iOS VisionKit; op Windows, macOS en in de browser alleen "Bestand kiezen". `src/lib/documentText.ts` leest een foto, een scan of een PDF (eerst de tekstlaag, anders de pagina als afbeelding herkennen), 1 pagina per bon, max. 20 MB; grote foto's worden verkleind tot 2400 px.
+  - Uitlezen (`src/lib/receiptParse.ts`): leverancier, datum, bonnummer, totaal en btw-regels per tarief, met per veld Gevonden / Onzeker / Berekend / Niet gevonden en uitleg (notes). Er wordt niets verzonnen.
+  - Controleren (`src/lib/receiptForm.ts`): de kostensoort blijft leeg, de datum alleen als hij gelezen is (nooit vandaag). Een veld dat de gebruiker aanpast verliest zijn label. Onzeker = oranje rand, niet gevonden = rode rand. Btw-regels toevoegen en verwijderen; "Telt mee: € x excl. btw". Verplicht: kostensoort, datum (vandaag min 5 jaar t/m vandaag), minstens één btw-regel (tarief 0-100), totaal incl. = excl. + btw, en het vinkje "Ik heb de gegevens gecontroleerd". Een btw die niet bij het tarief past geeft een waarschuwing, maar blokkeert niet. Preview als `data:`-URL (de Tauri-CSP staat geen `blob:` toe); lukt die niet (bijv. HEIC in een WebView), dan een melding. De herkende tekst staat in een uitklapblok.
+  - Niet leesbaar, fout bij herkennen of browser: melding, een leeg formulier om zelf in te vullen en "Opnieuw". In de browser wordt een PDF met tekstlaag wel gelezen (dat is geen tekstherkenning), een foto niet. Creditbon: melding, opslaan staat uit.
+  - Opslaan: "Opslaan en bevestigen" of "Bewaren in Te bevestigen". Time-out 30 s. Geen antwoord (time-out, netwerk, 502-504): alles blijft staan, met "Opnieuw proberen"; dat is veilig door de hash. `created:false`: melding per status (de gegevens van toen blijven staan); bij geweigerd "Heropenen", bij te bevestigen gaat "Opslaan en bevestigen" door met bevestigen. Bevestigen loopt via `confirmCost()` met dezelfde dialogen als Kosten; bij `hw_costs_busy` wordt alleen het bevestigen herhaald, nooit het aanmaken. Veldfouten van de server staan bij het juiste veld; 403 via `purchaseErrorText` (iOS/Android: vaste melding zonder knop); 429 met een eigen melding. Na elke schrijfactie `costsChangedElsewhere`.
+  - Klaar-scherm: dezelfde tekst als na bevestigen in Kosten, de `warnings` (bijv. `contract_overlap`) met een link naar het contract, "Naar Kosten" (`/kosten?week=…&status=…`) en "Nog een bon".
+  - Nog niet op dev of toestellen getest (zie TESTCHECKLIST, test 25). Swift en de volledige macOS-build zijn niet gecompileerd.
 
 ## Ontbrekende API-endpoints
 
