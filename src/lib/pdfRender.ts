@@ -14,7 +14,8 @@ type Pdfjs = typeof import('pdfjs-dist/legacy/build/pdf.mjs')
 
 let pdfjsPromise: Promise<Pdfjs> | null = null
 
-function loadPdfjs(): Promise<Pdfjs> {
+/** pdf.js, één keer geladen (ook gebruikt door src/lib/documentText.ts). */
+export function loadPdfjs(): Promise<Pdfjs> {
   pdfjsPromise ??= Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')]).then(
     ([pdfjs, worker]) => {
       pdfjs.GlobalWorkerOptions.workerSrc = worker.default

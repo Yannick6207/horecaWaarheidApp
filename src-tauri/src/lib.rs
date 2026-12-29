@@ -5,10 +5,12 @@
 //! - macOS:   Keychain          (apple-native-keyring-store)
 //!
 //! De frontend roept alleen deze drie commands aan (src/auth/secureStorage.ts),
-//! plus save_export voor het opslaan van een export (src/native/saveExport.ts).
+//! plus save_export voor het opslaan van een export (src/native/saveExport.ts)
+//! en recognize_text voor tekstherkenning op het toestel (src/native/textRecognition.ts).
 //! Foutmeldingen bevatten nooit het token.
 
 mod save_export;
+mod text_recognition;
 mod token_store;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -25,6 +27,7 @@ pub fn run() {
             token_store::refresh_token_set,
             token_store::refresh_token_clear,
             save_export::save_export,
+            text_recognition::recognize_text,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
