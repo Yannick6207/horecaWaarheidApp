@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearAccessToken, setAccessToken } from '../auth/accessToken'
 import { BASE, auth, body, fakeStorage, json, mockFetch, url } from '../test/helpers'
-import { costsApi, costsDuplicate, costsManualLeading } from './costs'
+import { costItem, costsApi, costsDuplicate, costsManualLeading } from './costs'
 import { ApiError } from './http'
 
 vi.mock('../auth/secureStorage', async () => {
@@ -94,5 +94,41 @@ describe('kosten-API', () => {
 
     await expect(costsApi.confirmMany({ ids: Array.from({ length: 101 }, (_, i) => i + 1) })).rejects.toThrow()
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('POST /costs/receipts stuurt receipt_hash en vat_lines; created true bij 201 en false bij een bestaande bon', async () => {
+    const fetchMock = mockFetch()
+    const lines = [{ rate: 9, net_cents: 1000, vat_cents: 90 }, { rate: 21, net_cents: 500, vat_cents: 105 }]
+    fetchMock.mockResolvedValueOnce(
+      json(201, {
+        created: true,
+        item: { id: 12, status: 'pending', source: 'receipt', net_cents: 1500, vat_cents: 195, gross_cents: 1695, vat_lines: lines },
+        week: { week_key: '2026-W53', categories: {} },
+        warnings: [{ code: 'contract_overlap', contract_id: 4, contract_name: 'Huur', message: 'Let op.' }],
+      }),
+    )
+    const input = { category: 'inkoopkosten' as const, cost_date: '2026-12-28', net_cents: 1500, vat_cents: 195, supplier: ' Groothandel ', document_number: 'B-1', description: '', receipt_hash: 'a'.repeat(64), vat_lines: lines }
+
+    const first = await costsApi.createReceipt(input)
+
+    expect(url(fetchMock.mock.calls[0])).toBe(`${BASE}/costs/receipts`)
+    expect(body(fetchMock.mock.calls[0])).toEqual({ category: 'inkoopkosten', cost_date: '2026-12-28', net_cents: 1500, vat_cents: 195, supplier: 'Groothandel', document_number: 'B-1', description: '', receipt_hash: 'a'.repeat(64), vat_lines: lines })
+    expect(first.created).toBe(true)
+    expect(first.item).toMatchObject({ id: 12, source: 'receipt', vat_lines: lines })
+    expect(first.warnings.map((w) => w.code)).toEqual(['contract_overlap'])
+
+    fetchMock.mockResolvedValueOnce(json(200, { created: false, item: { id: 12, status: 'rejected', source: 'receipt' }, week: { week_key: '2026-W53', categories: {} } }))
+    const again = await costsApi.createReceipt(input)
+    expect(again.created).toBe(false)
+    expect(again.item.status).toBe('rejected')
+  })
+
+  it('vat_lines: lijst wordt gelezen, ontbrekend of geen lijst is null', () => {
+    expect(costItem({ id: 1, vat_lines: [{ rate: '21', net_cents: 100, vat_cents: 21 }, { rate: 0, net_cents: -50.7 }] }).vat_lines).toEqual([
+      { rate: 0, net_cents: 100, vat_cents: 21 },
+      { rate: 0, net_cents: -50, vat_cents: 0 },
+    ])
+    expect(costItem({ id: 1 }).vat_lines).toBeNull()
+    expect(costItem({ id: 1, vat_lines: { rate: 9 } }).vat_lines).toBeNull()
   })
 })

@@ -2,11 +2,12 @@
  * Kostenposten. Endpoints (plugin: includes/api/api-routes-costs.php):
  * - GET  /costs                  lijst (status, week_key, page; 50 per pagina), pending_count, weeks[], can_write, today
  * - POST /costs                  handmatige post toevoegen (start als pending), 201
+ * - POST /costs/receipts         gecontroleerde bon toevoegen (bron receipt), 201; zelfde bestand: 200 created false
  * - POST /costs/{id}             pending post wijzigen
  * - POST /costs/{id}/confirm     bevestigen (resolve add|replace, allow_duplicate 0|1)
  * - POST /costs/{id}/reject      weigeren
  * - POST /costs/{id}/reopen      heropenen (terug naar pending)
- * - POST /costs/{id}/delete      verwijderen (alleen handmatige posten, can_delete)
+ * - POST /costs/{id}/delete      verwijderen (handmatige posten en bonnen, can_delete)
  * - POST /costs/confirm          groepsbevestiging: ids (max. 100), resolutions, allow_duplicate_ids
  *
  * Bedragen zijn overal hele centen. Lezen mag altijd; schrijven vraagt
@@ -44,6 +45,8 @@ export interface CostItem {
   net_cents: number
   vat_cents: number
   gross_cents: number
+  /** Btw-uitsplitsing per tarief (bijv. van een bon), of null. */
+  vat_lines: CostVatLine[] | null
   /** Alleen bij pending zinvol: er is een post die er sterk op lijkt. */
   possible_duplicate: boolean
   /** Automatisch bevestigd vanuit een contract (vlag auto_confirmed). */
@@ -61,6 +64,15 @@ export interface CostItem {
   confirmed_at: string | null
   created_at: string | null
   updated_at: string | null
+}
+
+/** Eén btw-tarief van een post; samen tellen ze op tot net_cents en vat_cents. */
+export interface CostVatLine {
+  /** Hele procenten. */
+  rate: number
+  /** Mag negatief zijn (bijv. statiegeld retour), het totaal van de post niet. */
+  net_cents: number
+  vat_cents: number
 }
 
 export interface CostCategoryWeek {
@@ -109,6 +121,18 @@ export interface CostInput {
   supplier: string
   document_number: string
   description: string
+}
+
+/** Een bon na controle door de gebruiker (POST /costs/receipts). */
+export interface ReceiptInput extends CostInput {
+  /** sha256 in hex van het originele bestand; hetzelfde bestand geeft geen tweede post. */
+  receipt_hash: string
+  vat_lines: CostVatLine[]
+}
+
+export interface ReceiptSaved extends CostSaved {
+  /** false: deze bon stond er al (item is de bestaande post, in welke status ook). */
+  created: boolean
 }
 
 /** Niet-blokkerende waarschuwing bij opslaan (bijv. contract_overlap). */
@@ -202,6 +226,11 @@ function itemContract(raw: unknown): CostItem['contract'] {
 
 const truthy = (value: unknown): boolean => value === true || value === 1 || value === '1'
 
+function vatLine(raw: unknown): CostVatLine {
+  const value = record(raw)
+  return { rate: num(value.rate), net_cents: num(value.net_cents), vat_cents: num(value.vat_cents) }
+}
+
 export function costItem(raw: unknown): CostItem {
   const item = record(raw)
   // review_flags is een lege lijst [] zonder vlaggen en anders een object; record() maakt van [] een leeg object.
@@ -219,6 +248,7 @@ export function costItem(raw: unknown): CostItem {
     net_cents: num(item.net_cents),
     vat_cents: num(item.vat_cents),
     gross_cents: num(item.gross_cents),
+    vat_lines: Array.isArray(item.vat_lines) ? item.vat_lines.map(vatLine) : null,
     possible_duplicate: truthy(flags.possible_duplicate),
     auto_confirmed: truthy(flags.auto_confirmed),
     cost_overlap: truthy(flags.cost_overlap),
@@ -360,6 +390,16 @@ export const costsApi = {
   /** POST /costs. Wordt nooit automatisch herhaald: bij een time-out ververst het scherm de lijst. */
   async create(input: CostInput, signal?: AbortSignal): Promise<CostSaved> {
     return saved(await apiRequest<unknown>('/costs', { method: 'POST', body: inputBody(input), signal }))
+  },
+
+  /**
+   * POST /costs/receipts. Opnieuw versturen (na een time-out of zonder
+   * verbinding) is veilig: dezelfde receipt_hash geeft de bestaande post terug.
+   */
+  async createReceipt(input: ReceiptInput, signal?: AbortSignal): Promise<ReceiptSaved> {
+    const { vat_lines: lines, ...rest } = input
+    const raw = record(await apiRequest<unknown>('/costs/receipts', { method: 'POST', body: { ...inputBody(rest), vat_lines: lines }, signal }))
+    return { ...saved(raw), created: raw.created !== false }
   },
 
   /** POST /costs/{id}: alleen een pending post. */
