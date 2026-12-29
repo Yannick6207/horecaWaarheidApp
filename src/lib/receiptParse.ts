@@ -290,7 +290,7 @@ function deriveRate(net: number, vat: number): number | null {
 }
 
 /** Klopt de btw bij dit tarief? Ruimte voor afronden per artikel. */
-function vatFits(net: number, vat: number, rate: number): boolean {
+export function vatFits(net: number, vat: number, rate: number): boolean {
   return Math.abs(vatCents(net, rate) - vat) <= Math.max(2, Math.round(Math.abs(vatCents(net, rate)) / 200))
 }
 
