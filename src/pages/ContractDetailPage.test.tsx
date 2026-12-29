@@ -409,10 +409,56 @@ describe('ContractDetailPage', () => {
     expect(container.querySelector('[name="supplier"]')!.closest('.field')!.textContent).toContain('de leverancier is dan verplicht')
   })
 
-  it('verwijderen meldt dat bestaande kostenposten blijven staan en meetellen', async () => {
-    api.detail.mockResolvedValue(detail(analyzed))
-    await mount()
-    await click(button('Verwijderen'))
-    expect(container.querySelector('[role="alertdialog"]')?.textContent).toContain('Kostenposten die al uit dit contract zijn gemaakt, blijven staan en blijven meetellen.')
+  describe('melding bij verwijderen over bestaande kostenposten', () => {
+    const NOTE = 'Kostenposten die al uit dit contract zijn gemaakt, blijven staan en blijven meetellen.'
+    const post = (id: number, status: string) => ({ id, status, source: 'contract', week_key: '2026-W53', counts: null, review_flags: [] })
+    const costs = (extra: Record<string, unknown>) => contractCosts({ contract_id: 12, supported: true, can_write: true, today: '2026-12-28', costs: { enabled: false }, items: [], ...extra })
+
+    async function deleteDialogText() {
+      api.detail.mockResolvedValue(detail(analyzed))
+      await mount()
+      await click(button('Verwijderen'))
+      return container.querySelector('[role="alertdialog"]')?.textContent ?? ''
+    }
+
+    it('nul posten: geen melding', async () => {
+      vi.mocked(contractCostsApi.get).mockResolvedValue(costs({ costs: { enabled: true }, items: [] }))
+      expect(await deleteDialogText()).not.toContain(NOTE)
+    })
+
+    it('vaste kosten uit, maar nog posten: wel de melding', async () => {
+      vi.mocked(contractCostsApi.get).mockResolvedValue(costs({ costs: { enabled: false }, items: [post(1, 'confirmed')] }))
+      expect(await deleteDialogText()).toContain(NOTE)
+    })
+
+    it('een post bij Te bevestigen: wel de melding', async () => {
+      vi.mocked(contractCostsApi.get).mockResolvedValue(costs({ costs: { enabled: true }, items: [post(1, 'pending')] }))
+      expect(await deleteDialogText()).toContain(NOTE)
+    })
+
+    it('alleen geweigerde posten: geen melding; een volle lijst geweigerd: onbekend, dus wel', async () => {
+      vi.mocked(contractCostsApi.get).mockResolvedValue(costs({ items: [post(1, 'rejected'), post(2, 'rejected')] }))
+      expect(await deleteDialogText()).not.toContain(NOTE)
+      act(() => root.unmount())
+      container.remove()
+
+      vi.mocked(contractCostsApi.get).mockResolvedValue(costs({ items: Array.from({ length: 10 }, (_, i) => post(i + 1, 'rejected')) }))
+      expect(await deleteDialogText()).toContain(NOTE)
+    })
+
+    it('ophalen mislukt (aantal onbekend): wel de melding', async () => {
+      vi.mocked(contractCostsApi.get).mockRejectedValue(new ApiError(0, 'network_error', 'Geen verbinding met de server.'))
+      expect(await deleteDialogText()).toContain(NOTE)
+    })
+
+    it('nog niet geladen: wel de melding', async () => {
+      vi.mocked(contractCostsApi.get).mockReturnValue(new Promise(() => {}))
+      expect(await deleteDialogText()).toContain(NOTE)
+    })
+
+    it('contracttype zonder vaste kosten: geen melding', async () => {
+      vi.mocked(contractCostsApi.get).mockResolvedValue(costs({ supported: false, contract_type: 'Personeel' }))
+      expect(await deleteDialogText()).not.toContain(NOTE)
+    })
   })
 })

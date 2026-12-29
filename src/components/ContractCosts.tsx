@@ -52,7 +52,18 @@ type Panel = 'amount' | 'settings' | null
  * Na elke wijziging laden badge, Kosten, dashboard, rapporten, invoer en
  * adviezen opnieuw.
  */
-export function ContractCostsSection({ contractId, reloadKey, onChanged }: { contractId: number; reloadKey: number; onChanged: () => void }) {
+export function ContractCostsSection({
+  contractId,
+  reloadKey,
+  onChanged,
+  onLoaded,
+}: {
+  contractId: number
+  reloadKey: number
+  onChanged: () => void
+  /** Geladen gegevens, of null als het ophalen mislukte (aantal posten onbekend). */
+  onLoaded?: (data: ContractCosts | null) => void
+}) {
   const { user } = useAuth()
   const userId = user?.id
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
@@ -60,6 +71,16 @@ export function ContractCostsSection({ contractId, reloadKey, onChanged }: { con
   const [notice, setNotice] = useState<WriteNotice | null>(null)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [panel, setPanel] = useState<Panel>(null)
+  const onLoadedRef = useRef(onLoaded)
+  useEffect(() => {
+    onLoadedRef.current = onLoaded
+  })
+
+  // De pagina weet zo of er posten zijn (melding bij verwijderen).
+  useEffect(() => {
+    if (load.kind === 'ready') onLoadedRef.current?.(load.data)
+    else if (load.kind === 'error') onLoadedRef.current?.(null)
+  }, [load])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -339,12 +360,14 @@ interface AmountValues {
   period: ContractCostPeriod
   net: string
   rate: number | null
+  /** Opgeslagen btw-bedrag dat bij geen 0/9/21% past: blijft ongewijzigd tot bedrag of btw-knop verandert. */
+  fixedVat: number | null
 }
 
 function amountValues(row: ContractCostAmount | undefined, today: string): AmountValues {
-  if (!row) return { valid_from: today, period: 'month', net: '', rate: 21 }
+  if (!row) return { valid_from: today, period: 'month', net: '', rate: 21, fixedVat: null }
   const rate = VAT_RATES.slice().reverse().find((r) => vatCents(row.net_cents, r) === row.vat_cents) ?? null
-  return { valid_from: row.valid_from, period: row.period, net: centsToInput(row.net_cents), rate }
+  return { valid_from: row.valid_from, period: row.period, net: centsToInput(row.net_cents), rate, fixedVat: rate === null ? row.vat_cents : null }
 }
 
 /** De bedragregel, of fouten per veld. */
@@ -354,9 +377,11 @@ function parseAmount(values: AmountValues): { row: ContractCostAmount | null; er
   const net = parseEuroCents(values.net)
   if (!net.ok) errors.net = net.error
   else if (net.cents <= 0) errors.net = 'Het bedrag excl. btw moet hoger zijn dan 0.'
-  if (values.rate === null) errors.vat = 'Kies 0%, 9% of 21% btw.'
-  if (Object.keys(errors).length > 0 || !net.ok || values.rate === null) return { row: null, errors }
-  return { row: { valid_from: values.valid_from, period: values.period, net_cents: net.cents, vat_cents: vatCents(net.cents, values.rate) }, errors }
+  if (values.rate === null && values.fixedVat === null) errors.vat = 'Kies 0%, 9% of 21% btw.'
+  if (Object.keys(errors).length > 0 || !net.ok) return { row: null, errors }
+  // Btw in hele centen (half naar boven); een opgeslagen afwijkend bedrag blijft zoals het is.
+  const vat = values.rate !== null ? vatCents(net.cents, values.rate) : (values.fixedVat ?? 0)
+  return { row: { valid_from: values.valid_from, period: values.period, net_cents: net.cents, vat_cents: vat }, errors }
 }
 
 function AmountFields({
@@ -385,7 +410,7 @@ function AmountFields({
           name="net"
           placeholder="0,00"
           value={values.net}
-          onChange={(e) => onChange({ net: e.target.value })}
+          onChange={(e) => onChange(values.fixedVat !== null ? { net: e.target.value, fixedVat: null } : { net: e.target.value })}
           aria-invalid={errors.net ? true : undefined}
         />
         <FieldError message={errors.net} />
@@ -400,12 +425,13 @@ function AmountFields({
               type="button"
               className={`button button-secondary button-small${values.rate === rate ? ' active' : ''}`}
               aria-pressed={values.rate === rate}
-              onClick={() => onChange({ rate })}
+              onClick={() => onChange({ rate, fixedVat: null })}
             >
               {rate}%
             </button>
           ))}
         </div>
+        {values.fixedVat !== null && <small className="field-hint">Opgeslagen btw: {formatCents(values.fixedVat)}. Kies een percentage om dat te wijzigen.</small>}
         <FieldError message={errors.vat} />
       </div>
 
@@ -492,11 +518,18 @@ function EnableForm({ data, busy, onSubmit }: { data: ContractCosts; busy: boole
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   const parsed = parseAmount(amount)
-  // Zonder "enabled": dan rekent de server het weekbedrag ook als de leverancier nog leeg is.
-  // Leverancier en bedrag verplicht controleert het echte verzoek (en deze app vooraf).
-  const previewKey = open && parsed.row ? JSON.stringify({ category, stopDate, row: parsed.row }) : null
+  // Leverancier leeg: zonder "enabled", anders geeft de server 400 en is er geen weekbedrag.
+  // Leverancier ingevuld: met "enabled" en leverancier, zodat de dry run dezelfde controles doet
+  // als het echte aanzetten. Een dry run maakt geen posten, dus cost_overlap en contract_overlap
+  // komen in geen van beide gevallen terug (die ontstaan pas bij het echte aanmaken).
+  const supplierFilled = supplier.trim() !== ''
+  const previewKey = open && parsed.row ? JSON.stringify({ category, stopDate, row: parsed.row, supplier: supplierFilled ? supplier.trim() : null }) : null
   const preview = useDryRun(previewKey, (signal) =>
-    contractCostsApi.update(data.contract_id, { category, stop_date: stopDate, amount: parsed.row! }, { dryRun: true, signal }),
+    contractCostsApi.update(
+      data.contract_id,
+      { category, stop_date: stopDate, amount: parsed.row!, ...(supplierFilled ? { enabled: true, supplier } : {}) },
+      { dryRun: true, signal },
+    ),
   )
   const previewErrors = dryRunErrors(preview, ENABLE_FIELDS)
   const shown = { ...previewErrors, ...errors }
@@ -747,7 +780,10 @@ function NewAmountForm({
   onCancel: () => void
 }) {
   const last = data.costs.amounts[data.costs.amounts.length - 1]
-  const [values, setValues] = useState<AmountValues>(() => ({ ...amountValues(last, data.today), net: '', valid_from: data.today }))
+  const [values, setValues] = useState<AmountValues>(() => {
+    const base = amountValues(last, data.today)
+    return { ...base, net: '', valid_from: data.today, rate: base.rate ?? 21, fixedVat: null }
+  })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const parsed = parseAmount(values)
   const previewKey = parsed.row ? JSON.stringify(parsed.row) : null

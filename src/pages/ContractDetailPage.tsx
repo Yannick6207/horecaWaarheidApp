@@ -11,6 +11,8 @@ import { CONTRACT_LIMIT_HINT, purchaseErrorText, withPlanHint } from '../native/
 import { BackLink } from '../components/BackLink'
 import { ContractCostsSection } from '../components/ContractCosts'
 import { ContractDetailsCard } from '../components/ContractDetailsCard'
+import type { ContractCosts } from '../api/contractCosts'
+import { showCostsDeleteNote } from '../lib/contractCosts'
 
 /** Zo vaak de status opvragen zolang de analyse loopt, net als de website. */
 export const STATUS_POLL_MS = 2500
@@ -34,6 +36,8 @@ export function ContractDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   /** Laadt het blok vaste kosten opnieuw, bijv. na een nieuwe leverancier. */
   const [costsReloadKey, setCostsReloadKey] = useState(0)
+  /** Laatst geladen vaste kosten; null = ophalen mislukt, undefined = nog niet geladen. */
+  const [costsData, setCostsData] = useState<ContractCosts | null | undefined>(undefined)
   /** Na een wijziging aan de vaste kosten: het contract stil opnieuw laden (einddatum, status). */
   const reloadContract = useCallback(() => setReloadKey((k) => k + 1), [])
   const reloadAll = useCallback(() => {
@@ -191,13 +195,14 @@ export function ContractDetailPage() {
               setCostsReloadKey((k) => k + 1)
             }}
           />
-          <ContractCostsSection contractId={load.detail.contract.id} reloadKey={costsReloadKey} onChanged={reloadContract} />
+          <ContractCostsSection contractId={load.detail.contract.id} reloadKey={costsReloadKey} onChanged={reloadContract} onLoaded={setCostsData} />
         </Contract>
       )}
 
       {confirmDelete && load.kind === 'ready' && (
         <ConfirmDeleteDialog
           name={load.detail.contract.name}
+          costsNote={showCostsDeleteNote(costsData)}
           busy={busy === 'delete'}
           onConfirm={() => void remove()}
           onCancel={() => setConfirmDelete(false)}
@@ -292,11 +297,14 @@ function Contract({
 
 function ConfirmDeleteDialog({
   name,
+  costsNote,
   busy,
   onConfirm,
   onCancel,
 }: {
   name: string
+  /** Bestaande kostenposten blijven staan en tellen mee. */
+  costsNote: boolean
   busy: boolean
   onConfirm: () => void
   onCancel: () => void
@@ -318,7 +326,7 @@ function ConfirmDeleteDialog({
         <p id="delete-text">
           Weet je zeker dat je <strong>{name}</strong> wilt verwijderen? Het contract en de analyse verdwijnen uit je overzicht.
         </p>
-        <p>Kostenposten die al uit dit contract zijn gemaakt, blijven staan en blijven meetellen. Wil je ze niet meer meetellen, weiger ze dan in Kosten.</p>
+        {costsNote && <p>Kostenposten die al uit dit contract zijn gemaakt, blijven staan en blijven meetellen. Wil je ze niet meer meetellen, weiger ze dan in Kosten.</p>}
         <div className="stack">
           <button className="button button-danger" type="button" disabled={busy} onClick={onConfirm}>
             {busy ? 'Verwijderen…' : 'Ja, verwijderen'}

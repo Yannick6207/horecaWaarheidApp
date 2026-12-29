@@ -155,6 +155,8 @@ const settle = () => flush(30)
 
 const dialog = () => document.querySelector<HTMLElement>('.dialog')
 
+const VAT_BUTTONS = ['0%', '9%', '21%']
+
 function deferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>((r) => (resolve = r))
@@ -190,7 +192,12 @@ describe('ContractCostsSection: aanzetten', () => {
 
     await type(field('net'), '2000')
     await settle()
-    expect(api.update).toHaveBeenCalledWith(ID, { category: 'huurkosten', stop_date: '', amount: { valid_from: '2026-12-28', period: 'month', net_cents: 200000, vat_cents: 42000 } }, expect.objectContaining({ dryRun: true }))
+    // Leverancier ingevuld: de dry run doet dezelfde controles als het echte aanzetten.
+    expect(api.update).toHaveBeenCalledWith(
+      ID,
+      { category: 'huurkosten', stop_date: '', amount: { valid_from: '2026-12-28', period: 'month', net_cents: 200000, vat_cents: 42000 }, enabled: true, supplier: 'Vastgoed BV' },
+      expect.objectContaining({ dryRun: true }),
+    )
     // Het weekbedrag komt van de server, niet uit een eigen berekening.
     expect(text()).toContain(`${euro(55846)} per week incl. btw`)
 
@@ -314,6 +321,69 @@ describe('ContractCostsSection: aanzetten', () => {
     expect(api.get).toHaveBeenCalledTimes(2)
     expect(text()).toContain('Er kwam geen antwoord van de server.')
     expect(text()).toContain('Automatisch bevestigd')
+  })
+})
+
+describe('ContractCostsSection: dry run en btw', () => {
+  it('leverancier leeg: dry run zonder enabled; ingevuld: met enabled en leverancier', async () => {
+    api.get.mockResolvedValue(data({}, { supplier: '' }))
+    api.update.mockResolvedValue(data({}, { week: week(55846) }))
+    await mount()
+    await click(button('Meetellen als vaste kosten'))
+    await type(field('net'), '2000')
+    await settle()
+    expect(api.update.mock.calls[0][1]).not.toHaveProperty('enabled')
+    expect(api.update.mock.calls[0][1]).not.toHaveProperty('supplier')
+    expect(text()).toContain(euro(55846))
+
+    await type(field('supplier'), 'Energie BV')
+    await settle()
+    expect(api.update.mock.calls[api.update.mock.calls.length - 1][1]).toMatchObject({ enabled: true, supplier: 'Energie BV' })
+  })
+
+  it.each([
+    ['10,05', 9, 90], // 90,45 -> 90
+    ['0,50', 9, 5], // 4,5 -> 5 (half naar boven)
+    ['1234,56', 21, 25926], // 25925,76 -> 25926
+    ['99,99', 0, 0],
+  ])('btw in hele centen: %s bij %i%% geeft %i cent', async (net, rate, vat) => {
+    api.get.mockResolvedValue(data())
+    api.update.mockResolvedValue(data())
+    await mount()
+    await click(button('Meetellen als vaste kosten'))
+    await type(field('net'), net)
+    await click(button(`${rate}%`))
+    await settle()
+    const amount = api.update.mock.calls[api.update.mock.calls.length - 1][1].amount!
+    expect(amount.vat_cents).toBe(vat)
+    expect(Number.isInteger(amount.vat_cents)).toBe(true)
+  })
+
+  it('een opgeslagen afwijkend btw-bedrag wordt ongewijzigd getoond en meegestuurd', async () => {
+    const odd = { valid_from: '2026-12-01', period: 'month', net_cents: 200000, vat_cents: 41999 }
+    // Uitgezet met een bestaande bedragregel: het formulier neemt die over.
+    api.get.mockResolvedValue(data({}, { amounts: [odd] }))
+    api.update.mockResolvedValue(data())
+    await mount()
+    await click(button('Meetellen als vaste kosten'))
+    expect(text()).toContain(`Opgeslagen btw: ${euro(41999)}`)
+    for (const rate of VAT_BUTTONS) expect(button(rate).getAttribute('aria-pressed')).toBe('false')
+    await settle()
+    expect(api.update.mock.calls[api.update.mock.calls.length - 1][1].amount).toEqual(odd)
+
+    await click(button('Aanzetten'))
+    const real = api.update.mock.calls.find((call) => !call[2]?.dryRun)!
+    expect(real[1].amount).toEqual(odd)
+
+    // Pas bij een nieuw bedrag of een btw-knop rekent de app opnieuw.
+    await click(button('21%'))
+    expect(text()).not.toContain('Opgeslagen btw')
+  })
+
+  it('in de lijst met bedragen staat het opgeslagen btw-bedrag, niet omgerekend', async () => {
+    api.get.mockResolvedValue(enabled({}, { amounts: [{ ...AMOUNT, vat_cents: 41999 }] }))
+    await mount()
+    expect(container.querySelector('.contract-costs-amount')!.textContent!.replace(/\s+/g, ' ')).toContain(`+ ${euro(41999)} btw`)
   })
 })
 

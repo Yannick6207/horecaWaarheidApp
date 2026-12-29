@@ -1,4 +1,4 @@
-import type { ContractCostError, ContractCostPeriod } from '../api/contractCosts'
+import type { ContractCostError, ContractCostPeriod, ContractCosts } from '../api/contractCosts'
 import { formatDateTime } from './format'
 
 export const PERIOD_LABELS: Record<ContractCostPeriod, string> = {
@@ -75,4 +75,22 @@ export function costsWeekLink(weekKey: string, status = 'pending'): string {
   const params = new URLSearchParams({ week: weekKey })
   if (status === 'confirmed' || status === 'rejected') params.set('status', status)
   return `/kosten?${params.toString()}`
+}
+
+/** Aantal posten van GET /contracts/{id}/costs (de laatste 10). */
+const ITEMS_LIMIT = 10
+
+/**
+ * Melding bij verwijderen tonen ("bestaande kostenposten blijven staan en
+ * meetellen")? Ja als er posten zijn die meetellen (pending of bevestigd), ook
+ * als de vaste kosten nu uitstaan, en als het onbekend is: nog niet geladen,
+ * ophalen mislukt, of een volle lijst met alleen geweigerde posten (oudere
+ * posten zijn dan niet te zien). Nee bij nul posten of een contracttype zonder
+ * vaste kosten.
+ */
+export function showCostsDeleteNote(data: ContractCosts | null | undefined): boolean {
+  if (!data) return true
+  if (!data.supported) return false
+  if (data.items.some((item) => item.status !== 'rejected')) return true
+  return data.items.length >= ITEMS_LIMIT
 }
