@@ -6,7 +6,7 @@ import { confirmCost, confirmCostsInBulk, type BulkAsk, type SingleConfirmAsk } 
 const WEEK = '2026-W53'
 
 function saved(id: number): CostSaved {
-  return { item: costItem({ id, status: 'confirmed', category: 'huurkosten', week_key: WEEK, counts: true }), week: costWeek({ week_key: WEEK, categories: {} }) }
+  return { item: costItem({ id, status: 'confirmed', category: 'huurkosten', week_key: WEEK, counts: true }), week: costWeek({ week_key: WEEK, categories: {} }), warnings: [] }
 }
 
 const duplicate409 = () =>

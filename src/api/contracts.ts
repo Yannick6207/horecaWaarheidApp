@@ -38,6 +38,18 @@ export interface ContractSummary {
   score: number | null
   analysis_status: AnalysisStatus
   created_at: string | null
+  /** Leverancier (contract_leverancier); leeg als die niet bekend is. */
+  supplier?: string
+  /** Vaste kosten uit dit contract (zie api/contractCosts.ts). */
+  costs?: ContractCostsSummary
+}
+
+export interface ContractCostsSummary {
+  enabled: boolean
+  category: string | null
+  /** Weekbedrag incl. btw van nu; null zonder bedrag. */
+  week_gross_cents: number | null
+  needs_running_check: boolean
 }
 
 export interface ExpiryAlert {

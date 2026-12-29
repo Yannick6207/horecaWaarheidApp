@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { formatCents } from '../lib/format'
 import { contractsApi, type ContractSummary, type ContractsList } from '../api/contracts'
 import { ApiError } from '../api/http'
 import { openExternal } from '../native/openExternal'
@@ -214,5 +215,23 @@ describe('ContractsPage', () => {
     expect(text()).toContain('Huur pand')
     expect(text()).not.toContain('Voorbeeldcontracten')
     expect(container.querySelector('[role="alert"]')).toBeNull()
+  })
+  it('vaste kosten: "€ x per week" incl. btw en een markering bij "Loopt dit contract nog?"', async () => {
+    api.list.mockResolvedValueOnce(
+      list({
+        contracts: [
+          contract(1, { name: 'Huur pand', supplier: 'Vastgoed BV', costs: { enabled: true, category: 'huurkosten', week_gross_cents: 55846, needs_running_check: true } }),
+          contract(2, { name: 'Energie', costs: { enabled: false, category: null, week_gross_cents: null, needs_running_check: false } }),
+          contract(3, { name: 'Oud contract zonder blok' }),
+        ],
+      }),
+    )
+    await mount()
+    const rows = container.querySelectorAll('.contract-row')
+    expect(rows[0].textContent!.replace(/\s+/g, ' ')).toContain(`Vaste kosten: ${formatCents(55846).replace(/\s+/g, ' ')} per week incl. btw`)
+    expect(rows[0].querySelector('.badge.tone-orange')?.textContent).toBe('Loopt dit contract nog?')
+    expect(rows[1].textContent).not.toContain('Vaste kosten')
+    expect(rows[1].textContent).not.toContain('Loopt dit contract nog?')
+    expect(rows[2].textContent).not.toContain('Vaste kosten')
   })
 })
