@@ -3,6 +3,7 @@ import { AppLayout } from './components/AppLayout'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { ChatOrSupport, RequirePermission } from './components/RequirePermission'
 import { PublicOnlyRoute } from './components/PublicOnlyRoute'
+import { lazyPage } from './components/lazyPage'
 import { AccountDeletedPage } from './pages/AccountDeletedPage'
 import { AdvicePage } from './pages/AdvicePage'
 import { CancelSubscriptionPage } from './pages/CancelSubscriptionPage'
@@ -12,7 +13,6 @@ import { ContractUploadPage } from './pages/ContractUploadPage'
 import { ContractDocumentPage } from './pages/ContractDocumentPage'
 import { ExampleContractPage } from './pages/ExampleContractPage'
 import { ContractsPage } from './pages/ContractsPage'
-import { CostsPage } from './pages/CostsPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { DeleteAccountPage } from './pages/DeleteAccountPage'
 import { ExportPage } from './pages/ExportPage'
@@ -32,6 +32,9 @@ import { SupportCustomerPage } from './pages/SupportCustomerPage'
 import { SupportPage } from './pages/SupportPage'
 import { SupportTicketPage } from './pages/SupportTicketPage'
 import { TwoFactorPage } from './pages/TwoFactorPage'
+
+/** Kosten apart geladen: het grootste scherm, dat niet iedereen opent. */
+const CostsPage = lazyPage(() => import('./pages/CostsPage'), (m) => m.CostsPage, 'Kosten laden…')
 
 export default function App() {
   return (
