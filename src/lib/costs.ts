@@ -1,4 +1,6 @@
-import type { CostCategory, CostItem, CostStatus } from '../api/costs'
+import type { CostCategory, CostItem, CostSaved, CostStatus } from '../api/costs'
+import { isApiError } from '../api/http'
+import { formatCents } from './format'
 
 export const CATEGORY_LABELS: Record<CostCategory, string> = {
   inkoopkosten: 'Inkoopkosten',
@@ -35,6 +37,22 @@ export const VAT_RATES = [0, 9, 21] as const
 
 /** Zo lang wacht het formulier op POST /costs; daarna is onbekend of de post is opgeslagen. */
 export const COST_SAVE_TIMEOUT_MS = 30_000
+
+/** Kan het verzoek de server bereikt hebben zonder dat we het antwoord kregen? */
+export function outcomeUnknown(error: unknown, timedOut: boolean): boolean {
+  if (timedOut) return true
+  return isApiError(error) && (error.status === 0 || error.status === 502 || error.status === 503 || error.status === 504)
+}
+
+/** Melding na bevestigen: het nieuwe weekbedrag, of dat de post niet meetelt. */
+export function confirmedNotice(saved: CostSaved): { tone: 'success' | 'info'; text: string } {
+  const category = saved.item.category
+  const amount = saved.week.categories[category]?.week_cents ?? 0
+  if (saved.item.counts === false) {
+    return { tone: 'info', text: `${costTitle(saved.item)} is bevestigd, maar telt niet mee: het handmatige weekbedrag is leidend.` }
+  }
+  return { tone: 'success', text: `${costTitle(saved.item)} is bevestigd. ${CATEGORY_LABELS[category]} in ${weekLabel(saved.week.week_key)}: ${formatCents(amount)}.` }
+}
 
 /** Leverancier, anders de omschrijving, anders een vaste tekst. */
 export function costTitle(item: Pick<CostItem, 'supplier' | 'description'>): string {

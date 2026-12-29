@@ -221,6 +221,11 @@ describe('CostsPage: lijst', () => {
     expect(container.querySelectorAll('.cost-item')[2].textContent).toContain('Van een bon')
   })
 
+  it('met can_write: knop Bon scannen naar /kosten/bon', async () => {
+    await mount()
+    expect(container.querySelector('a[href="/kosten/bon"]')?.textContent).toBe('Bon scannen')
+  })
+
   it('can_write=false: alles alleen-lezen met de upgrade-melding', async () => {
     api.list.mockResolvedValue(overview({ can_write: false, items: [item(1), item(2, { status: 'confirmed' })] }))
     await mount()
@@ -228,6 +233,7 @@ describe('CostsPage: lijst', () => {
     expect(text()).toContain('kan met een abonnement met volledige financiële invoer')
     expect(findButton('Bekijk abonnementen op de website')).toBeDefined()
     expect(findButton('Kost toevoegen')).toBeUndefined()
+    expect(container.querySelector('a[href="/kosten/bon"]')).toBeNull()
     expect(container.querySelectorAll('.cost-item .button-row')).toHaveLength(0)
     expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(0)
   })

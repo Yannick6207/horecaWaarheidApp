@@ -1937,3 +1937,105 @@ a.button {
 .contract-row-costs {
   color: var(--text);
 }
+
+/* ---------- Bon scannen ---------- */
+
+.receipt-check {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .receipt-check {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+
+  .receipt-preview {
+    position: sticky;
+    top: 1rem;
+  }
+}
+
+.receipt-preview img {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: 8px;
+  background: var(--neutral-bg);
+}
+
+.receipt-text {
+  white-space: pre-wrap;
+  font-size: 0.85rem;
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 0.5rem 0 0;
+}
+
+.receipt-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.receipt-mark {
+  font-size: 0.72rem;
+}
+
+/* Nakijken: oranje bij onzeker, rood bij niet gevonden. Een fout (aria-invalid) gaat voor. */
+.field input.receipt-uncertain:not([aria-invalid='true']) {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 1px var(--orange);
+}
+
+.field input.receipt-missing:not([aria-invalid='true']) {
+  border-color: var(--red);
+  box-shadow: 0 0 0 1px var(--red);
+}
+
+.receipt-lines {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.receipt-lines legend {
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-bottom: 0.5rem;
+  padding: 0;
+}
+
+.receipt-line {
+  display: grid;
+  grid-template-columns: minmax(4.5rem, 0.6fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: start;
+}
+
+.receipt-line-remove {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+@media (min-width: 640px) {
+  .receipt-line {
+    grid-template-columns: minmax(5rem, 0.6fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .receipt-line-remove {
+    grid-column: auto;
+    align-self: end;
+    margin-bottom: 0.35rem;
+  }
+}
+
+.receipt-notes {
+  margin: 0 0 1rem;
+  padding-left: 2rem;
+}

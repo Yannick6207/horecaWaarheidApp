@@ -8,7 +8,6 @@ import {
   type CostItem,
   type CostManualLeading,
   type CostResolve,
-  type CostSaved,
   type CostsOverview,
   type CostStatus,
   COST_STATUSES,
@@ -19,7 +18,7 @@ import { BulkSummaryDialog, BusyDialog, CostForm, DeleteCostDialog, DuplicateDia
 import { FullPageSpinner } from '../components/FullPageSpinner'
 import { Pagination } from '../components/Pagination'
 import { UpgradeLink } from '../components/UpgradeLink'
-import { CATEGORY_LABELS, costTitle, isoWeekKey, mondayOfWeek, sourceLabel, STATUS_TABS, weekLabel } from '../lib/costs'
+import { CATEGORY_LABELS, confirmedNotice, costTitle, isoWeekKey, mondayOfWeek, sourceLabel, STATUS_TABS, weekLabel } from '../lib/costs'
 import { COST_OVERLAP_TEXT } from '../lib/contractCosts'
 import { confirmCost, confirmCostsInBulk, STALE_CODES, type BulkGroup, type BulkSummary } from '../lib/costsConfirm'
 import { notifyFinancialChanged, setCostsPendingCount } from '../lib/costsStore'
@@ -214,15 +213,6 @@ export function CostsPage() {
     setBusy(null)
   }
 
-  const confirmedNotice = (saved: CostSaved): Notice => {
-    const category = saved.item.category
-    const amount = saved.week.categories[category]?.week_cents ?? 0
-    if (saved.item.counts === false) {
-      return { tone: 'info', text: `${costTitle(saved.item)} is bevestigd, maar telt niet mee: het handmatige weekbedrag is leidend.` }
-    }
-    return { tone: 'success', text: `${costTitle(saved.item)} is bevestigd. ${CATEGORY_LABELS[category]} in ${weekLabel(saved.week.week_key)}: ${formatCents(amount)}.` }
-  }
-
   const confirmOne = async (item: CostItem, initial: ConfirmOptions = {}) => {
     if (!begin(item.id, 'confirm')) return
     try {
@@ -330,9 +320,14 @@ export function CostsPage() {
       <div className="page-header">
         <h1>Kosten</h1>
         {canWrite && !form && (
-          <button className="button button-primary" type="button" onClick={() => openForm({ kind: 'new' })}>
-            Kost toevoegen
-          </button>
+          <div className="button-row">
+            <button className="button button-primary" type="button" onClick={() => openForm({ kind: 'new' })}>
+              Kost toevoegen
+            </button>
+            <Link className="button button-secondary" to="/kosten/bon">
+              Bon scannen
+            </Link>
+          </div>
         )}
       </div>
 

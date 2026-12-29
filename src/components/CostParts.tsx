@@ -15,7 +15,7 @@ import {
 } from '../api/costs'
 import { isApiError } from '../api/http'
 import type { BulkFailure, BulkSummary } from '../lib/costsConfirm'
-import { CATEGORY_LABELS, COST_SAVE_TIMEOUT_MS, costTitle, fiveYearsBefore, STATUS_LABELS, VAT_RATES, weekLabel } from '../lib/costs'
+import { CATEGORY_LABELS, COST_SAVE_TIMEOUT_MS, costTitle, fiveYearsBefore, outcomeUnknown, STATUS_LABELS, VAT_RATES, weekLabel } from '../lib/costs'
 import { formatCents, formatDay } from '../lib/format'
 import { centsToInput, parseEuroCents, vatCents } from '../lib/money'
 import { purchaseErrorText } from '../native/purchaseLinks'
@@ -60,12 +60,6 @@ function mapFields(fields: Record<string, string> | undefined): Record<string, s
   const result: Record<string, string> = {}
   for (const [key, message] of Object.entries(fields ?? {})) result[FIELD_FOR[key] ?? key] = message
   return result
-}
-
-/** Kan het verzoek de server bereikt hebben zonder dat we het antwoord kregen? */
-function outcomeUnknown(error: unknown, timedOut: boolean): boolean {
-  if (timedOut) return true
-  return isApiError(error) && (error.status === 0 || error.status === 502 || error.status === 503 || error.status === 504)
 }
 
 export function CostForm({

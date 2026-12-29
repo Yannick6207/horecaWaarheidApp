@@ -35,6 +35,8 @@ import { TwoFactorPage } from './pages/TwoFactorPage'
 
 /** Kosten apart geladen: het grootste scherm, dat niet iedereen opent. */
 const CostsPage = lazyPage(() => import('./pages/CostsPage'), (m) => m.CostsPage, 'Kosten laden…')
+/** Bon scannen: los van Kosten, met de tekstherkenning en pdf.js. */
+const ReceiptScanPage = lazyPage(() => import('./pages/ReceiptScanPage'), (m) => m.ReceiptScanPage, 'Bon scannen laden…')
 
 export default function App() {
   return (
@@ -59,6 +61,7 @@ export default function App() {
           <Route path="/rapporten/export" element={<ExportPage />} />
           <Route path="/profiel" element={<ProfilePage />} />
           <Route path="/kosten" element={<CostsPage />} />
+          <Route path="/kosten/bon" element={<ReceiptScanPage />} />
           <Route path="/kassa" element={<PosPage />} />
           <Route path="/kassa/:id" element={<PosConnectionPage />} />
           <Route path="/instellingen" element={<SettingsPage />} />
