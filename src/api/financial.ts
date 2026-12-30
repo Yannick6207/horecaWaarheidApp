@@ -4,6 +4,11 @@
  * - POST /financial/preview    doorrekening zonder opslaan (de app rekent zelf niets uit)
  * - POST /financial/entries    opslaan; bij een bestaande dagregistratie 409 met een keuze
  *
+ * Weekkosten: met duplicate_action=add telt de server de bedragen op bij de
+ * opgeslagen kosten van die week (een nieuwe aankoop of rekening), zonder keuze
+ * of met replace vervangt hij ze. Een leeg kostenveld telt als 0; minstens één
+ * kostenveld is verplicht (veldfout `kosten`).
+ *
  * Alleen met het Bearer-token. Bedragen zijn ruwe getallen in euro's; omzet is
  * exclusief btw, de velden *_inclusief zijn wat de gebruiker invoerde.
  */
@@ -157,9 +162,12 @@ export const financialApi = {
     }
   },
 
-  /** POST /financial/preview: rekent, slaat niets op. */
-  async preview(input: FinancialInput, signal?: AbortSignal): Promise<FinancialPreview> {
-    const data = await apiRequest<FinancialPreview>('/financial/preview', { method: 'POST', body: toBody(input), signal })
+  /**
+   * POST /financial/preview: rekent, slaat niets op. Met action 'add' bij
+   * weekkosten rekent de server met opgeslagen + ingevoerde kosten.
+   */
+  async preview(input: FinancialInput, signal?: AbortSignal, action?: DuplicateAction): Promise<FinancialPreview> {
+    const data = await apiRequest<FinancialPreview>('/financial/preview', { method: 'POST', body: toBody(input, action), signal })
     const fields = data.fields && typeof data.fields === 'object' && !Array.isArray(data.fields) ? data.fields : {}
     return { ...data, fields }
   },

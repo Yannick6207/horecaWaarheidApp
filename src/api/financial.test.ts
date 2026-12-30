@@ -73,6 +73,23 @@ describe('financiële-invoer-API', () => {
     expect(res.fields).toEqual({})
   })
 
+  it('preview van weekkosten stuurt duplicate_action=add mee als er wordt opgeteld', async () => {
+    const fetchMock = mockFetch()
+    fetchMock.mockResolvedValueOnce(json(200, { invoer_mode: 'weekly', fields: {} }))
+
+    await financialApi.preview({ mode: 'weekly', date: '2025-03-12', amounts: { inkoopkosten: '150' } }, undefined, 'add')
+
+    expect(body(fetchMock.mock.calls[0])).toEqual({
+      invoer_mode: 'weekly',
+      invoer_datum: '2025-03-12',
+      inkoopkosten: '150',
+      personeelskosten: '',
+      huurkosten: '',
+      overige_kosten: '',
+      duplicate_action: 'add',
+    })
+  })
+
   it('409 hw_financial_duplicate wordt een keuze met de bestaande omzet', async () => {
     const fetchMock = mockFetch()
     fetchMock.mockResolvedValueOnce(

@@ -324,19 +324,99 @@ describe('FinancialPage', () => {
     expect(text()).toContain('Vervangen.')
   })
 
-  it('weekkosten: kostenvelden, ingevulde waarden blijven staan na opslaan', async () => {
+  it('weekkosten zonder opgeslagen kosten: meteen opslaan, daarna lege velden', async () => {
     api.overview.mockResolvedValue(overview())
     api.save.mockResolvedValueOnce({ status: 'saved', created: true, message: 'Opgeslagen.', entry_id: 4, week_key: '2025-W11' })
     await mount()
 
     await click(button('Weekkosten'))
     expect(container.querySelector('input[name="omzet_9_btw"]')).toBeNull()
+    expect(text()).not.toContain('Al opgeslagen voor deze week')
     await type('inkoopkosten', '10')
     await type('personeelskosten', '20')
     await submit()
 
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
     expect(api.save).toHaveBeenCalledWith({ mode: 'weekly', date: '2025-03-14', amounts: { inkoopkosten: '10', personeelskosten: '20' } }, undefined)
+    expect(input('inkoopkosten').value).toBe('')
+    expect(api.overview).toHaveBeenCalledTimes(2)
+  })
+
+  it('weekkosten optellen: opgeslagen kosten boven de velden, preview met add, keuze bij opslaan', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    api.overview.mockResolvedValue(overview(registered))
+    api.save.mockResolvedValueOnce({ status: 'saved', created: false, message: 'De kosten zijn bij deze week opgeteld.', entry_id: 4, week_key: '2025-W11' })
+    await mount()
+
+    await click(button('Weekkosten'))
+    expect(text()).toContain('Al opgeslagen voor deze week: inkoop € 10,00 · personeel € 20,00 · huur € 5,00 · overig € 0,00.')
+    expect(input('inkoopkosten').value).toBe('')
+
+    await type('inkoopkosten', '150')
+    await waitForPreview()
+    expect(api.preview).toHaveBeenLastCalledWith({ mode: 'weekly', date: '2025-03-14', amounts: { inkoopkosten: '150' } }, expect.anything(), 'add')
+    expect(text()).toContain('opgeslagen weekkosten plus wat je nu invult')
+
+    await submit()
+    expect(api.save).not.toHaveBeenCalled()
+    expect(container.querySelector('[role="dialog"]')?.textContent).toContain('Kosten voor deze week gevonden')
+
+    await click(button('Bij de kosten optellen'))
+    expect(api.save).toHaveBeenCalledWith({ mode: 'weekly', date: '2025-03-14', amounts: { inkoopkosten: '150' } }, 'add')
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(text()).toContain('De kosten zijn bij deze week opgeteld.')
+    expect(input('inkoopkosten').value).toBe('')
+  })
+
+  it('weekkosten vervangen via de keuze, annuleren slaat niets op', async () => {
+    api.overview.mockResolvedValue(overview(registered))
+    api.save.mockResolvedValueOnce({ status: 'saved', created: false, message: 'Vervangen.', entry_id: 4, week_key: '2025-W11' })
+    await mount()
+
+    await click(button('Weekkosten'))
+    await type('huurkosten', '600')
+    await submit()
+    await click(button('Annuleren'))
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(api.save).not.toHaveBeenCalled()
+
+    await submit()
+    await click(button('Bestaande kosten vervangen'))
+    expect(api.save).toHaveBeenCalledWith({ mode: 'weekly', date: '2025-03-14', amounts: { huurkosten: '600' } }, 'replace')
+  })
+
+  it('opgeslagen bedragen wijzigen: velden gevuld, opslaan vervangt zonder keuze; andere week leegt de velden', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    api.overview.mockResolvedValue(overview(registered))
+    api.save.mockResolvedValueOnce({ status: 'saved', created: false, message: 'Opgeslagen.', entry_id: 4, week_key: '2025-W11' })
+    await mount()
+
+    await click(button('Weekkosten'))
+    await click(button('Opgeslagen bedragen wijzigen'))
     expect(input('inkoopkosten').value).toBe('10')
+    expect(input('personeelskosten').value).toBe('20')
+    expect(input('overige_kosten').value).toBe('')
+    expect(text()).toContain('Opslaan vervangt ze.')
+
+    await waitForPreview()
+    expect(api.preview.mock.calls[api.preview.mock.calls.length - 1]?.[2]).toBeUndefined()
+
+    await click(button('Stoppen met wijzigen'))
+    expect(input('inkoopkosten').value).toBe('')
+
+    await click(button('Opgeslagen bedragen wijzigen'))
+    await type('inkoopkosten', '12,5')
+    await submit()
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(api.save).toHaveBeenCalledWith(
+      { mode: 'weekly', date: '2025-03-14', amounts: { inkoopkosten: '12,5', personeelskosten: '20', huurkosten: '5', overige_kosten: '' } },
+      'replace',
+    )
+
+    await click(button('Opgeslagen bedragen wijzigen'))
+    await type('invoer_datum', '2025-03-05')
+    expect(input('inkoopkosten').value).toBe('')
+    expect(text()).not.toContain('Al opgeslagen voor deze week')
   })
 
   it('400 toont de veldfout, 403 de upgrade-link', async () => {

@@ -5,6 +5,7 @@ import {
   financialApi,
   financialDuplicate,
   type AmountField,
+  type CostField,
   type DailyRegistration,
   type DuplicateAction,
   type FinancialDuplicate,
@@ -64,6 +65,28 @@ function fieldsFor(mode: FinancialMode): readonly AmountField[] {
   return mode === 'daily' ? REVENUE_FIELDS : COST_FIELDS
 }
 
+const SHORT_COST_LABELS: Record<CostField, string> = {
+  inkoopkosten: 'inkoop',
+  personeelskosten: 'personeel',
+  huurkosten: 'huur',
+  overige_kosten: 'overig',
+}
+
+/** Maandag van de week van een datum (YYYY-MM-DD), zoals start_date in GET /financial. */
+function mondayOf(date: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  if (!match) return ''
+  const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  if (Number.isNaN(day.getTime())) return ''
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7))
+  return day.toISOString().slice(0, 10)
+}
+
+/** Een opgeslagen bedrag als invoertekst met komma; 0 wordt een leeg veld. */
+function amountInput(value: number): string {
+  return Number.isFinite(value) && value !== 0 ? String(value).replace('.', ',') : ''
+}
+
 export function FinancialPage() {
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
@@ -75,9 +98,17 @@ export function FinancialPage() {
   const [saving, setSaving] = useState(false)
   const [duplicate, setDuplicate] = useState<FinancialDuplicate | null>(null)
   const [preview, setPreview] = useState<Preview>({ kind: 'idle' })
+  /** Keuze optellen/vervangen bij weekkosten voor een week met opgeslagen kosten. */
+  const [askWeekCosts, setAskWeekCosts] = useState(false)
+  /** De opgeslagen weekbedragen staan in het formulier; opslaan vervangt ze. */
+  const [editingWeekCosts, setEditingWeekCosts] = useState(false)
 
   const overview = load.kind === 'ready' ? load.overview : null
   const canUseWeekly = overview?.can_use_weekly === true
+  const weekStart = mode === 'weekly' ? mondayOf(date) : ''
+  const savedWeekCosts = (weekStart && overview?.weeks.find((week) => week.start_date === weekStart)?.costs) || null
+  // Zolang er opgeslagen kosten zijn en de gebruiker ze niet wijzigt, telt nieuwe invoer op.
+  const addsToWeek = savedWeekCosts !== null && !editingWeekCosts
 
   useEffect(() => {
     const controller = new AbortController()
@@ -112,7 +143,7 @@ export function FinancialPage() {
     setPreview((prev) => ({ kind: 'loading', last: prev.kind === 'ready' ? prev.data : prev.kind === 'loading' ? prev.last : undefined }))
     const timer = window.setTimeout(() => {
       financialApi
-        .preview({ mode, date, amounts }, controller.signal)
+        .preview({ mode, date, amounts }, controller.signal, addsToWeek ? 'add' : undefined)
         .then((data) => setPreview({ kind: 'ready', data }))
         .catch((err: unknown) => {
           if (controller.signal.aborted) return
@@ -125,7 +156,7 @@ export function FinancialPage() {
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [ready, mode, date, amounts, hasInput, reloadKey])
+  }, [ready, mode, date, amounts, hasInput, reloadKey, addsToWeek])
 
   const save = useCallback(
     async (action?: DuplicateAction) => {
@@ -136,11 +167,16 @@ export function FinancialPage() {
       try {
         const result = await financialApi.save(input, action)
         setDuplicate(null)
+        setAskWeekCosts(false)
+        setEditingWeekCosts(false)
         setNotice({ tone: 'success', text: result.message })
-        // Net als de website: na daginvoer een leeg formulier, weekkosten blijven staan.
-        if (mode === 'daily') setAmounts({})
+        // Net als de website: na opslaan lege velden. Bij weekkosten blijft de
+        // week staan en zie je de opgeslagen kosten boven de velden, zodat een
+        // volgende aankoop meteen kan worden opgeteld zonder dubbel te tellen.
+        setAmounts({})
         setReloadKey((k) => k + 1)
       } catch (err) {
+        setAskWeekCosts(false)
         const dup = financialDuplicate(err)
         if (dup) {
           setDuplicate(dup)
@@ -165,11 +201,37 @@ export function FinancialPage() {
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
-    if (!saving) void save()
+    if (saving) return
+    if (mode === 'weekly' && editingWeekCosts) {
+      void save('replace')
+      return
+    }
+    if (mode === 'weekly' && addsToWeek) {
+      setAskWeekCosts(true)
+      return
+    }
+    void save()
+  }
+
+  /** Bij een andere week of soort invoer: de opgeslagen bedragen niet meenemen. */
+  const stopEditingWeekCosts = () => {
+    if (!editingWeekCosts) return
+    setEditingWeekCosts(false)
+    setAmounts({})
+  }
+
+  const startEditingWeekCosts = () => {
+    if (!savedWeekCosts) return
+    const next: Amounts = {}
+    for (const field of COST_FIELDS) next[field] = amountInput(savedWeekCosts[field])
+    setAmounts(next)
+    setEditingWeekCosts(true)
+    setFieldErrors({})
   }
 
   const switchMode = (next: FinancialMode) => {
     if (next === 'weekly' && !canUseWeekly) return
+    if (next !== mode) stopEditingWeekCosts()
     setMode(next)
     setFieldErrors({})
     setNotice(null)
@@ -246,6 +308,7 @@ export function FinancialPage() {
               name="invoer_datum"
               value={date}
               onChange={(e) => {
+                if (mondayOf(e.target.value) !== mondayOf(date)) stopEditingWeekCosts()
                 setDate(e.target.value)
                 setFieldErrors((current) => withoutField(current, 'invoer_datum'))
               }}
@@ -255,6 +318,24 @@ export function FinancialPage() {
           </label>
 
           {mode === 'daily' && <p className="field-hint">Vul de omzet in inclusief btw. Je kunt ook één tarief invullen.</p>}
+          {mode === 'weekly' && <p className="field-hint">Bedragen exclusief btw. Vul alleen in wat je hebt; een leeg veld telt als 0.</p>}
+
+          {mode === 'weekly' && savedWeekCosts && (
+            <div className="alert alert-info">
+              {editingWeekCosts ? (
+                <p>Je wijzigt de opgeslagen bedragen van deze week. Opslaan vervangt ze.</p>
+              ) : (
+                <p>
+                  Al opgeslagen voor deze week:{' '}
+                  {COST_FIELDS.map((field) => `${SHORT_COST_LABELS[field]} ${formatEuro(savedWeekCosts[field])}`).join(' · ')}. Kocht je nog
+                  iets? Vul alleen dat bedrag in; bij opslaan kies je of je het optelt.
+                </p>
+              )}
+              <button className="button button-link" type="button" onClick={editingWeekCosts ? stopEditingWeekCosts : startEditingWeekCosts}>
+                {editingWeekCosts ? 'Stoppen met wijzigen' : 'Opgeslagen bedragen wijzigen'}
+              </button>
+            </div>
+          )}
 
           <div className="form-grid">
             {fieldsFor(mode).map((field) => {
@@ -263,7 +344,7 @@ export function FinancialPage() {
                 <label key={field} className="field">
                   <span>
                     {LABELS[field]}
-                    {mode === 'daily' ? ' (incl.)' : field === 'overige_kosten' ? ' (optioneel)' : ''}
+                    {mode === 'daily' ? ' (incl.)' : ''}
                   </span>
                   <input
                     type="text"
@@ -281,6 +362,7 @@ export function FinancialPage() {
             })}
           </div>
           <FieldError message={fieldErrors.omzet} />
+          <FieldError message={fieldErrors.kosten} />
 
           {existingDay && (
             <p className="alert alert-info">
@@ -304,7 +386,7 @@ export function FinancialPage() {
         </form>
       </section>
 
-      <PreviewCard mode={mode} preview={preview} data={previewData} />
+      <PreviewCard mode={mode} preview={preview} data={previewData} addsToWeek={addsToWeek} />
 
       <Registrations daily={data.daily} weeks={data.weeks} />
 
@@ -316,11 +398,15 @@ export function FinancialPage() {
           onCancel={() => setDuplicate(null)}
         />
       )}
+
+      {askWeekCosts && (
+        <WeekCostDialog busy={saving} onChoose={(action) => void save(action)} onCancel={() => setAskWeekCosts(false)} />
+      )}
     </main>
   )
 }
 
-function PreviewCard({ mode, preview, data }: { mode: FinancialMode; preview: Preview; data?: FinancialPreview }) {
+function PreviewCard({ mode, preview, data, addsToWeek }: { mode: FinancialMode; preview: Preview; data?: FinancialPreview; addsToWeek: boolean }) {
   return (
     <section className="card" aria-live="polite" aria-busy={preview.kind === 'loading'}>
       <h2>Doorrekening{data?.periode ? ` · ${data.periode}` : ''}</h2>
@@ -369,6 +455,9 @@ function PreviewCard({ mode, preview, data }: { mode: FinancialMode; preview: Pr
           </dl>
           {data.has_existing_day && (
             <p className="muted small">Gerekend alsof deze invoer de bestaande omzet van die dag vervangt.</p>
+          )}
+          {mode === 'weekly' && addsToWeek && (
+            <p className="muted small">Gerekend met de opgeslagen weekkosten plus wat je nu invult.</p>
           )}
         </>
       )}
@@ -436,6 +525,43 @@ function Registrations({ daily, weeks }: { daily: DailyRegistration[]; weeks: We
         </section>
       )}
     </>
+  )
+}
+
+/** Keuze bij weekkosten voor een week waarvoor al kosten zijn opgeslagen. */
+function WeekCostDialog({ busy, onChoose, onCancel }: { busy: boolean; onChoose: (action: DuplicateAction) => void; onCancel: () => void }) {
+  const firstButton = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    firstButton.current?.focus()
+  }, [])
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && !busy) onCancel()
+  }
+
+  return (
+    <div className="dialog-backdrop" onKeyDown={onKeyDown}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="week-cost-title" aria-describedby="week-cost-text">
+        <h2 id="week-cost-title">Kosten voor deze week gevonden</h2>
+        <p id="week-cost-text">Voor deze week zijn al kosten opgeslagen. Wat wil je doen?</p>
+        <div className="stack">
+          <button ref={firstButton} className="button button-primary" type="button" disabled={busy} onClick={() => onChoose('add')}>
+            Bij de kosten optellen
+          </button>
+          <p className="muted small">
+            Voor een nieuwe aankoop of rekening. Voorbeeld: er staat € 500 inkoop en je vult € 150 in. Dan wordt het € 650.
+          </p>
+          <button className="button button-secondary" type="button" disabled={busy} onClick={() => onChoose('replace')}>
+            Bestaande kosten vervangen
+          </button>
+          <p className="muted small">Als je een bedrag verbetert. Wat je invult, worden de nieuwe weekbedragen. Een leeg veld wordt € 0.</p>
+          <button className="button button-link" type="button" disabled={busy} onClick={onCancel}>
+            Annuleren
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 
